@@ -1,0 +1,1696 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>星图 · 推演台</title>
+<style>
+  :root{
+    --ink:#e6ecf6;
+    --dim:#7f8fa8;
+    --dim2:#4d5c72;
+    --line:rgba(140,175,225,.15);
+    --line2:rgba(140,175,225,.28);
+    --panel:rgba(8,13,23,.66);
+    --accent:#7fdcff;
+  }
+  *{box-sizing:border-box}
+  html,body{
+    margin:0;height:100%;overflow:hidden;background:#03050b;color:var(--ink);
+    font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,sans-serif;
+    -webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;
+  }
+  canvas#sky{position:fixed;inset:0;width:100%;height:100%;display:block;cursor:grab;touch-action:none}
+  canvas#sky.drag{cursor:grabbing}
+
+  /* 暗角 + 顶部压暗，让界面文字浮起来 */
+  .veil{position:fixed;inset:0;pointer-events:none;z-index:1;
+    background:
+      radial-gradient(135% 105% at 50% 48%,rgba(0,0,0,0) 38%,rgba(0,0,0,.42) 76%,rgba(0,0,0,.72) 100%);
+  }
+  .grain{position:fixed;inset:0;pointer-events:none;z-index:1;opacity:.05;
+    background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='120' height='120'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3'/></filter><rect width='120' height='120' filter='url(%23n)'/></svg>");
+    mix-blend-mode:overlay}
+
+  #ui{position:fixed;inset:0;z-index:2;pointer-events:none;
+    display:grid;grid-template-columns:296px minmax(0,1fr) 340px;
+    grid-template-rows:auto minmax(0,1fr) auto;gap:12px;padding:14px}
+  #ui > *{pointer-events:auto;min-width:0}
+
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:2px;
+    backdrop-filter:blur(18px) saturate(120%);-webkit-backdrop-filter:blur(18px) saturate(120%)}
+
+  /* ---------- 标题 ---------- */
+  #brand{grid-area:1/1;padding:0;background:none;border:none;backdrop-filter:none}
+  .brandline{display:flex;align-items:baseline;gap:10px}
+  .brandline .glyph{color:var(--accent);font-size:13px;opacity:.8;transform:translateY(-2px)}
+  h1{font-family:"Songti SC","STSong",serif;font-weight:400;font-size:27px;letter-spacing:.22em;
+    margin:0;line-height:1;text-shadow:0 0 24px rgba(127,220,255,.25)}
+  .kicker{font-size:9px;letter-spacing:.34em;color:var(--dim);text-transform:uppercase;margin-top:7px;white-space:nowrap}
+  .yearwrap{margin-top:14px;display:flex;align-items:flex-end;gap:8px}
+  #year{font-family:ui-monospace,"SF Mono",Menlo,monospace;font-size:40px;line-height:.9;
+    letter-spacing:-.02em;font-variant-numeric:tabular-nums;
+    color:#eaf3ff;text-shadow:0 0 30px rgba(127,220,255,.22)}
+  .yearunit{font-size:10px;color:var(--dim);letter-spacing:.2em;padding-bottom:4px}
+  #era{font-size:10.5px;color:var(--dim);letter-spacing:.12em;margin-top:9px;line-height:1.7}
+  #era b{color:#a9c6e8;font-weight:400}
+
+  /* ---------- 势力 ---------- */
+  #legend{grid-area:2/1;align-self:start;display:flex;flex-direction:column;
+    max-height:100%;overflow:hidden;padding:12px 0 8px}
+  .cap{font-size:9px;letter-spacing:.3em;color:var(--dim2);padding:0 14px 9px;
+    display:flex;justify-content:space-between;align-items:center}
+  .cap span:last-child{color:var(--dim2);letter-spacing:.1em}
+  #civs{overflow-y:auto;padding:0 6px 2px;scrollbar-width:thin;scrollbar-color:#243044 transparent}
+  .civ{padding:7px 8px;border-left:1px solid transparent;cursor:pointer;transition:background .15s}
+  .civ:hover{background:rgba(127,220,255,.05)}
+  .civ.dim{opacity:.32}
+  .civ.sel{background:rgba(127,220,255,.08);border-left-color:var(--c)}
+  .civ .top{display:flex;align-items:center;gap:7px}
+  .dot{width:6px;height:6px;border-radius:50%;background:var(--c);box-shadow:0 0 9px var(--c);flex:none}
+  .civ .nm{font-size:12px;letter-spacing:.06em;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .civ .st{font-size:9px;letter-spacing:.14em;color:var(--dim2);font-family:ui-monospace,monospace}
+  .civ.dead .nm{text-decoration:line-through;color:var(--dim2)}
+  .civ.dead .dot{box-shadow:none;opacity:.3}
+  .bar{height:2px;background:rgba(255,255,255,.06);margin-top:6px;position:relative;overflow:hidden}
+  .bar i{position:absolute;left:0;top:0;bottom:0;background:var(--c);opacity:.65;
+    transition:width .25s ease}
+  .civ .meta{display:flex;justify-content:space-between;font-size:9px;color:var(--dim2);
+    font-family:ui-monospace,monospace;margin-top:5px;letter-spacing:.06em}
+  .civ .meta .war{color:#ff7a6b}
+
+  .toggles{display:flex;flex-wrap:wrap;gap:5px;padding:10px 14px 4px;border-top:1px solid var(--line);margin-top:8px}
+  .tg{font-size:9.5px;letter-spacing:.14em;color:var(--dim);border:1px solid var(--line);
+    padding:4px 7px;cursor:pointer;user-select:none;transition:all .15s;background:none}
+  .tg:hover{color:var(--ink);border-color:var(--line2)}
+  .tg.on{color:#0a1018;background:var(--accent);border-color:var(--accent)}
+
+  /* ---------- 时间轴 ---------- */
+  #time{grid-area:3/2;align-self:end;padding:11px 14px 12px;display:flex;align-items:center;gap:12px}
+  .transport{display:flex;gap:2px}
+  .tb{width:26px;height:26px;display:grid;place-items:center;border:1px solid transparent;
+    background:none;color:var(--dim);cursor:pointer;font-size:10px;transition:all .15s;padding:0}
+  .tb:hover{color:var(--ink);border-color:var(--line2)}
+  .tb.play{width:32px;color:var(--ink);border-color:var(--line2)}
+  .tb.play:hover{background:rgba(127,220,255,.12)}
+  #scrub{flex:1;-webkit-appearance:none;appearance:none;height:20px;background:none;cursor:pointer}
+  #scrub::-webkit-slider-runnable-track{height:1px;background:rgba(140,175,225,.3)}
+  #scrub::-webkit-slider-thumb{-webkit-appearance:none;width:9px;height:9px;border-radius:50%;
+    background:var(--accent);margin-top:-4px;box-shadow:0 0 12px var(--accent)}
+  #scrub::-moz-range-track{height:1px;background:rgba(140,175,225,.3)}
+  #scrub::-moz-range-thumb{width:9px;height:9px;border:none;border-radius:50%;background:var(--accent)}
+  .spd{display:flex;gap:1px;border-left:1px solid var(--line);padding-left:10px}
+  .spd button{font-size:9.5px;font-family:ui-monospace,monospace;color:var(--dim2);
+    background:none;border:none;padding:4px 5px;cursor:pointer;letter-spacing:.05em}
+  .spd button.on{color:var(--accent)}
+
+  /* ---------- 编年史 ---------- */
+  #chron{grid-area:1/3/4/4;display:flex;flex-direction:column;padding:12px 0 0;overflow:hidden}
+  #chron .cap{padding-bottom:8px}
+  #chron .cap .n{font-family:ui-monospace,monospace;letter-spacing:.08em}
+  #events{overflow-y:auto;padding:0 4px 10px 14px;scrollbar-width:thin;scrollbar-color:#243044 transparent}
+  #events::-webkit-scrollbar{width:4px}
+  #chron{-webkit-mask-image:linear-gradient(180deg,transparent 0,#000 14px,#000 calc(100% - 26px),transparent 100%);
+         mask-image:linear-gradient(180deg,transparent 0,#000 14px,#000 calc(100% - 26px),transparent 100%)}
+  #events::-webkit-scrollbar-thumb{background:#243044}
+  .ev{padding:6px 8px 7px 10px;border-left:1px solid rgba(140,175,225,.14);
+    position:relative;cursor:pointer;transition:background .15s}
+  .ev:hover{background:rgba(127,220,255,.055)}
+  .ev .h{display:flex;gap:7px;align-items:baseline}
+  .ev .y{font-family:ui-monospace,monospace;font-size:9px;color:var(--dim2);letter-spacing:.04em;flex:none}
+  .ev .t{font-size:11.5px;line-height:1.62;color:#b9c7da}
+  .ev .t b{font-weight:400}
+  .ev.major .t{color:#dfe9f7}
+  .ev.war{border-left-color:rgba(255,110,95,.4)}
+  .ev.war .t{color:#f0c0b8}
+  .ev.contact{border-left-color:rgba(127,220,255,.4)}
+  .ev.die{border-left-color:rgba(120,130,150,.5)}
+  .ev.die .t{color:#8e9bb0}
+  .ev.era{border-left-color:rgba(127,220,255,.22);background:rgba(127,220,255,.035);margin:5px 0}
+  .ev.era .y{color:#5d7fa8}
+  .ev.era .t{color:#cfe0f4;font-size:11px}
+  .ev.iv{border-left-color:rgba(255,214,107,.55);background:rgba(255,214,107,.05)}
+  .ev.iv .y::before{content:"◆ ";color:#ffd76b}
+
+  /* ---------- 星体档案 ---------- */
+  #insp{grid-area:3/1;padding:12px 14px 13px;display:none}
+  #insp.on{display:block}
+  .insp-h{display:flex;align-items:baseline;gap:8px;margin-bottom:4px}
+  .insp-h .nm{font-size:15px;letter-spacing:.06em}
+  .insp-h .des{font-size:9px;color:var(--dim2);font-family:ui-monospace,monospace;letter-spacing:.06em}
+  .kv{display:grid;grid-template-columns:auto 1fr;gap:2px 12px;margin-top:8px;
+    font-size:10px;font-family:ui-monospace,monospace;color:var(--dim)}
+  .kv .k{color:var(--dim2);letter-spacing:.08em}
+  .kv .v{color:#b7c8de;text-align:right}
+  .insp-evs{margin-top:9px;border-top:1px solid var(--line);padding-top:7px;max-height:104px;
+    overflow-y:auto;font-size:10px;line-height:1.65;color:var(--dim)}
+  .acts{display:flex;gap:5px;margin-top:10px}
+  .acts button{flex:1;font-size:9.5px;letter-spacing:.1em;color:var(--dim);background:none;
+    border:1px solid var(--line);padding:5px 4px;cursor:pointer;transition:all .15s}
+  .acts button:hover{color:var(--ink);border-color:var(--line2);background:rgba(127,220,255,.06)}
+  .acts button:disabled{opacity:.3;cursor:not-allowed}
+  .close{position:absolute;top:8px;right:10px;color:var(--dim2);cursor:pointer;font-size:12px}
+  .close:hover{color:var(--ink)}
+
+  #tip{position:fixed;left:0;top:0;z-index:9;pointer-events:none;opacity:0;
+    transform:translate(-999px,-999px);transition:opacity .12s;
+    background:rgba(6,11,20,.92);border:1px solid rgba(140,175,225,.25);
+    padding:9px 11px 10px;max-width:250px;backdrop-filter:blur(14px);
+    box-shadow:0 8px 30px rgba(0,0,0,.55)}
+  #tip.on{opacity:1}
+  .tt-nm{font-size:12.5px;letter-spacing:.08em;color:#eaf3ff;display:flex;
+    align-items:baseline;gap:7px}
+  .tt-nm span{font-size:8.5px;letter-spacing:.1em;color:#4d5c72;
+    font-family:ui-monospace,monospace}
+  .tt-own{font-size:10.5px;margin-top:6px;display:flex;align-items:center;gap:6px;color:#a9c0d8}
+  .tt-own i{width:5px;height:5px;border-radius:50%;flex:none;box-shadow:0 0 7px currentColor}
+  .tt-own.dim{color:#4d5c72}
+  .tt-meta{font-size:9.5px;color:#5d7089;font-family:ui-monospace,monospace;margin-top:4px;letter-spacing:.04em}
+  .tt-ev{font-size:10px;line-height:1.65;color:#8fa2b8;margin-top:7px;padding-top:6px;
+    border-top:1px solid rgba(140,175,225,.13)}
+  .tt-ev b{color:#c4d6ea;font-weight:400}
+
+  .hint{position:fixed;left:14px;bottom:calc(100% - 100vh + 8px);display:none}
+  #diag{position:fixed;left:0;top:0;width:1px;height:1px;overflow:hidden;opacity:0;pointer-events:none}
+  @media (max-width:1180px){#ui{grid-template-columns:240px minmax(0,1fr) 290px}}
+  @media (max-width:900px){#legend,#chron{display:none} #ui{grid-template-columns:1fr;grid-template-rows:auto 1fr auto}
+    #brand{grid-area:1/1}#time{grid-area:3/1}}
+</style>
+</head>
+<body>
+<canvas id="sky"></canvas>
+<div class="veil"></div>
+<div class="grain"></div>
+
+<div id="ui">
+  <div id="brand">
+    <div class="brandline"><span class="glyph">◈</span><h1>星 图</h1></div>
+    <div class="kicker">interstellar chart</div>
+    <div class="yearwrap"><span id="year">2183</span><span class="yearunit">星历</span></div>
+    <div id="era"></div>
+  </div>
+
+  <div id="legend" class="panel">
+    <div class="cap"><span>势力</span><span id="civcount"></span></div>
+    <div id="civs"></div>
+    <div class="toggles" id="toggles"></div>
+  </div>
+
+  <div id="time" class="panel">
+    <div class="transport">
+      <button class="tb" id="btn-start" title="回到起点">⏮</button>
+      <button class="tb" id="btn-prev" title="上一步">◀</button>
+      <button class="tb play" id="btn-play" title="播放 / 暂停">▶</button>
+      <button class="tb" id="btn-next" title="下一步">▶</button>
+      <button class="tb" id="btn-end" title="推到末页">⏭</button>
+    </div>
+    <input type="range" id="scrub" min="0" max="420" value="0" step="1">
+    <div class="spd" id="spd">
+      <button data-s="1" class="on">1×</button><button data-s="2">2×</button>
+      <button data-s="4">4×</button><button data-s="8">8×</button>
+    </div>
+  </div>
+
+  <div id="chron" class="panel">
+    <div class="cap"><span>编年史</span><span class="n" id="evcount"></span></div>
+    <div id="events"></div>
+  </div>
+
+  <div id="insp" class="panel">
+    <div class="close" id="insp-close">✕</div>
+    <div class="insp-h"><span class="nm" id="i-nm"></span><span class="des" id="i-des"></span></div>
+    <div class="kv" id="i-kv"></div>
+    <div class="insp-evs" id="i-evs"></div>
+    <div class="acts">
+      <button id="act-seed">在此播撒文明</button>
+      <button id="act-war">在此宣战</button>
+    </div>
+  </div>
+</div>
+
+<div id="tip"></div>
+<pre id="diag"></pre>
+
+<script>
+"use strict";
+window.onerror=function(m,src,l,c,err){
+  var d=document.getElementById("diag");
+  if(d) d.textContent="ERR: "+m+" @line "+l+":"+c+"\n"+((err&&err.stack)||"");
+};
+(function(){
+
+/* ══════════════════════════════════════════════════════════════════
+   0. 基础工具
+   ══════════════════════════════════════════════════════════════════ */
+const clamp=(v,a,b)=>v<a?a:(v>b?b:v);
+const lerp=(a,b,t)=>a+(b-a)*t;
+function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);
+  t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+function mixWhite(hex,t){const n=parseInt(hex.slice(1),16);
+  const r=(n>>16)&255,g=(n>>8)&255,b=n&255;
+  return `rgb(${Math.round(r+(255-r)*t)},${Math.round(g+(255-g)*t)},${Math.round(b+(255-b)*t)})`;}
+function rgba(hex,a){const n=parseInt(hex.slice(1),16);
+  return `rgba(${(n>>16)&255},${(n>>8)&255},${n&255},${a})`;}
+
+/* ══════════════════════════════════════════════════════════════════
+   1. 星表
+   —— 真实近邻恒星：坐标由 赤经/赤纬/距离 换算，取一位小数，属近似值
+   —— 其余按真实光谱分布随机补全，构成"未编目"背景星
+   ══════════════════════════════════════════════════════════════════ */
+// [中文名, 编目, 赤经(时), 赤纬(度), 距离(光年), 视星等, 光谱]
+const REAL=[
+ ["太阳","SOL",0,0,0,-26.7,"G2V"],
+ ["半人马座α","HIP71683",14.66,-60.83,4.37,-0.01,"G2V"],
+ ["比邻星","HIP70890",14.50,-62.68,4.24,11.13,"M5V"],
+ ["巴纳德星","GJ699",17.96,4.69,5.96,9.53,"M4V"],
+ ["沃尔夫359","GJ406",10.94,7.01,7.86,13.5,"M6V"],
+ ["拉兰德21185","GJ411",11.06,35.97,8.31,7.47,"M2V"],
+ ["天狼星","αCMa",6.75,-16.72,8.60,-1.46,"A1V"],
+ ["卢曼16","GJ65",10.82,-17.68,8.73,12.7,"M5V"],
+ ["罗斯154","GJ729",18.83,-23.84,9.69,10.4,"M3V"],
+ ["罗斯248","GJ905",23.70,44.18,10.30,12.3,"M5V"],
+ ["波江座ε","GJ144",3.55,-9.46,10.47,3.73,"K2V"],
+ ["拉卡伊9352","GJ887",23.10,-35.85,10.72,7.34,"M1V"],
+ ["罗斯128","GJ447",11.79,0.80,11.01,11.1,"M4V"],
+ ["宝瓶座EZ","GJ866",22.64,-15.30,11.11,13.3,"M5V"],
+ ["天鹅座61","GJ820",21.11,38.75,11.40,5.20,"K5V"],
+ ["南河三","αCMi",7.66,5.22,11.46,0.34,"F5IV"],
+ ["印第安座ε","GJ845",21.99,-56.79,11.87,4.69,"K5V"],
+ ["天仓五","τCet",1.73,-15.94,11.90,3.50,"G8V"],
+ ["格利泽1061","GJ1061",3.60,-44.51,11.98,13.1,"M5V"],
+ ["鲁坦星","GJ273",7.45,5.23,12.20,9.90,"M3V"],
+ ["蒂加登星","SO0253",2.89,16.88,12.50,15.1,"M7V"],
+ ["卡普坦星","GJ143",5.20,-45.02,12.83,8.90,"M1V"],
+ ["拉卡伊8760","GJ825",21.28,-38.87,12.95,6.70,"M0V"],
+ ["克鲁格60","GJ860",22.47,57.70,13.15,9.80,"M3V"],
+ ["沃尔夫1061","GJ628",16.51,-12.66,14.05,10.1,"M3V"],
+ ["范玛能星","GJ35",0.82,5.39,14.07,12.4,"DZ8"],
+ ["格利泽1","GJ1",0.09,-37.36,14.22,8.50,"M3V"],
+ ["格利泽687","GJ687",17.61,68.34,14.79,9.20,"M3V"],
+ ["格利泽674","GJ674",17.47,-46.90,14.83,9.70,"M3V"],
+ ["蛇夫座70","GJ702",18.09,2.50,16.60,4.03,"K0V"],
+ ["河鼓二","αAql",19.85,8.87,16.73,0.77,"A7V"],
+ ["格利泽229","GJ229",6.28,38.40,18.80,8.10,"M1V"],
+ ["波江座82","GJ139",3.32,-43.07,19.70,4.26,"G8V"],
+ ["孔雀座δ","δPav",20.15,-66.18,19.90,3.56,"G8IV"],
+ ["格利泽570","GJ570",14.76,-21.64,19.00,5.70,"K4V"],
+ ["北落师门","αPsA",22.96,-29.62,25.13,1.16,"A3V"],
+ ["织女星","αLyr",18.62,38.78,25.04,0.03,"A0V"],
+ ["北河三","βGem",7.75,28.03,33.80,1.14,"K0III"],
+ ["大角星","αBoo",14.26,19.18,36.70,-0.05,"K1III"],
+ ["五车二","αAur",5.28,46.00,42.90,0.08,"G8III"],
+ ["毕宿五","αTau",4.60,16.51,65.00,0.85,"K5III"],
+ ["轩辕十四","αLeo",10.14,11.97,79.30,1.40,"B8IV"]
+];
+
+const CCLASS={O:"#9fc4ff",B:"#aecbff",A:"#dce8ff",F:"#fdf8f0",G:"#ffe4ad",K:"#ffbe86",M:"#ff9375",D:"#d4ecff"};
+const GIANT="K1III";
+function starColor(spec){
+  if(/III|IV/.test(spec)&&"GK".includes(spec[0])) return "#ff9d72";
+  return CCLASS[spec[0]]||"#dce8ff";
+}
+function habitability(spec){
+  const c=spec[0], lum=spec.includes("III")||spec.includes("IV")?0.3:1;
+  const base={G:0.95,K:0.85,F:0.62,M:0.45,A:0.18,B:0.05,O:0.02,D:0.1}[c]??0.1;
+  return clamp(base*lum,0,1);
+}
+
+/* ── 图：中枢（真实恒星） + 小站（等距节点） + 稀疏边 ── */
+const EDGE_MAX=7.2;          // 一条航路最长 6.8 光年
+const GRAPH_CACHE={};
+
+function buildGraph(seed){
+  if(GRAPH_CACHE[seed]) return GRAPH_CACHE[seed];
+  const rng=mulberry32(seed*2654435761%4294967296);
+  const stars=[];
+
+  /* 中枢：42 颗真实恒星，坐标是换算出来的真坐标 */
+  for(const r of REAL){
+    const [zh,des,rah,decd,d,mag,spec]=r;
+    if(d>48) continue;                       // 太远的亮星只当背景，不进网
+    const ra=rah*15*Math.PI/180, dec=decd*Math.PI/180;
+    stars.push({
+      id:stars.length,kind:"hub",zh,des,spec,real:true,mag,
+      x:d*Math.cos(dec)*Math.cos(ra),
+      y:d*Math.cos(dec)*Math.sin(ra),
+      z:d*Math.sin(dec),
+      r0:d,cls:spec[0],col:starColor(spec),hab:habitability(spec),cost:1,given:null
+    });
+  }
+
+  /* 小站：每个中枢周围一圈，等距分布；只保留落在自己辖区里的 */
+  const nHub=stars.length;
+  const GA=Math.PI*(3-Math.sqrt(5));
+  for(let h=0;h<nHub;h++){
+    const hub=stars[h];
+    const k=4+Math.floor(rng()*4);
+    for(let j=0;j<k;j++){
+      const yy=1-2*((j+0.5)/k);
+      const rr=Math.sqrt(Math.max(0,1-yy*yy));
+      const th=GA*j+h*1.7+rng()*0.25;
+      const R=1.9+rng()*1.4;
+      const px=hub.x+rr*Math.cos(th)*R, py=hub.y+yy*R, pz=hub.z+rr*Math.sin(th)*R;
+      let near=h, nd=1e9;
+      for(let q=0;q<nHub;q++){
+        const o=stars[q];
+        const dd=(o.x-px)**2+(o.y-py)**2+(o.z-pz)**2;
+        if(dd<nd){nd=dd;near=q;}
+      }
+      if(near!==h) continue;                       // 越界了，让给邻居
+      let crowded=false;
+      for(let q=nHub;q<stars.length;q++){
+        const o=stars[q];
+        if((o.x-px)**2+(o.y-py)**2+(o.z-pz)**2<0.65){crowded=true;break;}
+      }
+      if(crowded) continue;
+      const q=rng();
+      const cls=q<0.62?"M":q<0.85?"K":q<0.95?"G":"F";
+      const spec=cls+"V";
+      stars.push({
+        id:stars.length,kind:"minor",zh:null,des:"GJ"+(1000+Math.floor(rng()*3800)),
+        spec,real:false,mag:11+rng()*4,
+        x:px,y:py,z:pz,r0:Math.hypot(px,py,pz),
+        cls,col:starColor(spec),hab:0.15+rng()*0.6,
+        cost:1+Math.floor(rng()*3),given:null
+      });
+    }
+  }
+
+  const N=stars.length;
+  const dist=new Float32Array(N*N);
+  for(let i=0;i<N;i++)for(let j=i+1;j<N;j++){
+    const a=stars[i],b=stars[j];
+    const dd=Math.sqrt((a.x-b.x)**2+(a.y-b.y)**2+(a.z-b.z)**2);
+    dist[i*N+j]=dist[j*N+i]=dd;
+  }
+
+  /* 边：只连得上的才叫航路 */
+  const adj=[]; for(let i=0;i<N;i++) adj.push([]);
+  const edges=[];
+  const link=(i,j)=>{
+    const d=dist[i*N+j];
+    adj[i].push({v:j,d}); adj[j].push({v:i,d});
+    edges.push({i,j,d});
+  };
+  for(let i=0;i<N;i++)for(let j=i+1;j<N;j++){
+    if(dist[i*N+j]<=EDGE_MAX) link(i,j);
+  }
+
+  /* 度上限：一个节点最多 8 条航路，多的砍最长的——地图会干净，也会长出瓶颈 */
+  for(let pass=0;pass<8;pass++){
+    let changed=false;
+    for(let i=0;i<N;i++){
+      if(adj[i].length<=8) continue;
+      adj[i].sort((a,b)=>a.d-b.d);
+      while(adj[i].length>8){
+        const e=adj[i].pop();
+        adj[e.v]=adj[e.v].filter(x=>x.v!==i);
+        changed=true;
+      }
+    }
+    if(!changed) break;
+  }
+  edges.length=0;
+  for(let i=0;i<N;i++)for(const e of adj[i]) if(e.v>i) edges.push({i,j:e.v,d:e.d});
+
+  /* 补连通：断开的分量之间接最短的一条边 */
+  for(let guard=0;guard<80;guard++){
+    const comp=new Int16Array(N).fill(-1);
+    let nc=0;
+    for(let i=0;i<N;i++){
+      if(comp[i]>=0) continue;
+      const q=[i]; comp[i]=nc;
+      for(let k=0;k<q.length;k++) for(const e of adj[q[k]]) if(comp[e.v]<0){comp[e.v]=nc;q.push(e.v);}
+      nc++;
+    }
+    if(nc<=1) break;
+    let bi=-1,bj=-1,bd=1e9;
+    for(let i=0;i<N;i++)for(let j=i+1;j<N;j++){
+      if(comp[i]===comp[j]) continue;
+      const dd=dist[i*N+j];
+      if(dd<bd){bd=dd;bi=i;bj=j;}
+    }
+    if(bi<0) break;
+    link(bi,bj);
+  }
+
+  for(const st of stars){
+    st.lum=clamp((16-st.mag)/17,0,1);
+    st.coreR=st.kind==="hub"?(0.7+6.2*Math.pow(st.lum,2.1)):(1.0+st.lum*1.1);
+    st.deg=adj[st.id].length;
+  }
+
+  const u={stars,N,dist,adj,edges,seed};
+  GRAPH_CACHE[seed]=u;
+  return u;
+}
+
+/* ══════════════════════════════════════════════════════════════════
+   2. 文明原型
+   ══════════════════════════════════════════════════════════════════ */
+const ARCH=[
+ {name:"索拉里安议会",short:"索拉里安",color:"#66d9ff",exp:.55,aggr:.22,tech:1.00,
+  desc:"源自旧地球的联邦，重工程与档案，扩张有条理。"},
+ {name:"赫拉肯氏族",short:"赫拉肯",color:"#ff6b5e",exp:.42,aggr:.82,tech:.86,
+  desc:"以血誓维系的战士氏族，把殖民船当战船用。"},
+ {name:"铁砧联合体",short:"铁砧",color:"#ffb347",exp:.78,aggr:.45,tech:1.00,
+  desc:"矿业公会联盟，扩张像采掘一样有节奏。"},
+ {name:"昴宿合唱团",short:"昴宿",color:"#b98bff",exp:.52,aggr:.10,tech:1.14,
+  desc:"以共鸣通讯相连的意识群体，从不首先开火。"},
+ {name:"织网者",short:"织网者",color:"#5ce0a8",exp:.36,aggr:.20,tech:1.26,
+  desc:"寿命以千年计，耐心到了近乎冷酷的地步。"},
+ {name:"流亡舰队",short:"流亡者",color:"#ff7ac6",exp:.92,aggr:.34,tech:.90,
+  desc:"没有母星的世代船队，落在哪里就算哪里。"},
+ {name:"烛火教团",short:"烛火",color:"#ffd76b",exp:.30,aggr:.52,tech:.94,
+  desc:"把恒星当作圣所，会为信仰发动战争。"},
+ {name:"回声",short:"回声",color:"#9fd0ff",exp:.46,aggr:.40,tech:1.34,
+  desc:"被留下的机器文明，仍在执行一份失效的指令。"}
+];
+
+/* 殖民者给星星起的名字 */
+const SYL_A=["阿","厄","珀","忒","卡","塞","诺","维","赫","洛","缇","俄","西","莱","弥",
+             "索","昴","喀","塔","那","萨","伊","乌","伽","法","格","珂","涅","俄","昴"];
+const SYL_B=["刻","戎","洲","兰","斯","顿","拉","诺","玛","尼","塔","修","姆","里","亚",
+             "忒","恩","德","洛","薇","珥","瑟","缇","昴","阿","尔","加","斯","陀"];
+const SYL_C=["戎","斯","亚","恩","洲","姆","拉","德","薇","珥","塔","忒","尔","诺","卡"];
+function genName(key,used){
+  let h=(key*2654435761)>>>0;
+  for(let k=0;k<96;k++){
+    h=(Math.imul(h,1664525)+1013904223)>>>0;
+    const a=SYL_A[h%SYL_A.length];
+    const b=SYL_B[Math.floor(h/SYL_A.length)%SYL_B.length];
+    const three=((h>>>11)&3)===0;
+    const c=SYL_C[Math.floor(h/97)%SYL_C.length];
+    const nm=three?a+b+c:a+b;
+    if(!used.has(nm)) return nm;
+  }
+  return "无名"+key;
+}
+
+/* ══════════════════════════════════════════════════════════════════
+   3. 推演引擎（确定性：同 seed + 同干预 ⇒ 同历史）
+   ══════════════════════════════════════════════════════════════════ */
+const N_TICKS=420, YPT=25, Y0=2183;
+const yearOf=t=>Y0+t*YPT;
+
+function pickHomes(rng,g,n){
+  const {stars,N,dist}=g;
+  const cand=[];
+  for(let i=0;i<N;i++){
+    const st=stars[i];
+    if(st.kind!=="hub"||st.r0>32) continue;
+    cand.push({i,score:st.mag+Math.abs(st.r0-14)*0.15});
+  }
+  cand.sort((a,b)=>a.score-b.score);
+  for(let i=cand.length-1;i>0;i--){const j=Math.floor(rng()*(i+1));[cand[i],cand[j]]=[cand[j],cand[i]];}
+  const homes=[];
+  const tryAdd=(i,minSep)=>{
+    if(homes.length>=n) return;
+    for(const h of homes) if(dist[h*N+i]<minSep) return;
+    homes.push(i);
+  };
+  tryAdd(0,0);                                  // 太阳系固定做第一个文明的家
+  for(const c of cand){ tryAdd(c.i,9); if(homes.length>=n) break; }
+  return homes;
+}
+
+function simulate(seed,nCivs,interventions){
+  const g=buildGraph(seed);
+  const {stars,N,adj,edges}=g;
+  const rng=mulberry32(seed*7919+101);
+  const owner=new Uint8Array(N).fill(255);
+  const pop=new Float32Array(N), age=new Int16Array(N);
+  const civs=[];
+
+  const n=Math.min(nCivs,ARCH.length);
+  const homes=pickHomes(rng,g,n);
+  const pool=[1,2,3,4,5,6,7];
+  for(let i=pool.length-1;i>0;i--){const j=Math.floor(rng()*(i+1));[pool[i],pool[j]]=[pool[j],pool[i]];}
+  const archIdx=[0];
+  for(let i=1;i<n;i++) archIdx.push(pool[(i-1)%pool.length]);
+
+  homes.forEach((si,i)=>{
+    const a=ARCH[archIdx[i]];
+    civs.push({id:i,name:a.name,short:a.short,color:a.color,arch:a,
+      tech:1+rng()*0.3,exp:a.exp*(0.85+rng()*0.3),aggr:a.aggr*(0.85+rng()*0.3),
+      list:[si],capital:si,hq:si,n:1,pop:1,alive:true,wars:0,wary:0,peak:1,founded:0,deadAt:-1});
+    owner[si]=i; pop[si]=1; age[si]=0;
+  });
+
+  const named=new Set();
+  for(const st of stars) st.given=null;
+
+  const rel=[],met=[],atWar=[],warStart=[];
+  for(let i=0;i<8;i++){
+    rel.push(new Float32Array(8).fill(0.5));
+    met.push(new Uint8Array(8));
+    atWar.push(new Uint8Array(8));
+    warStart.push(new Int16Array(8).fill(-1));
+  }
+
+  const events=[];
+  const histOwner=[], histMeta=[], histPop=[], histWars=[];
+  let ivTick=-1;
+  const ev=(k,t,d)=>{ d.k=k; d.t=t; if(t===ivTick) d.iv=1; events.push(d); };
+  const stamp=()=>{
+    histMeta.push(civs.map(c=>({alive:c.alive,tech:c.tech,n:c.n,pop:c.pop,wars:c.wars,cap:c.capital})));
+    let w=0; for(let i=0;i<8;i++)for(let j=i+1;j<8;j++) if(atWar[i][j]) w++;
+    histWars.push(w);
+  };
+  const snap=()=>{histOwner.push(owner.slice());histPop.push(pop.slice());};
+  const nameOf=i=>stars[i].zh||stars[i].given||stars[i].des;
+
+  function supplyOf(c){
+    const hops=new Int16Array(N).fill(-1);
+    if(owner[c.capital]!==c.id) return hops;
+    const q=[c.capital]; hops[c.capital]=0;
+    for(let k=0;k<q.length;k++){
+      const u=q[k];
+      for(const e of adj[u]){
+        if(owner[e.v]===c.id&&hops[e.v]<0){hops[e.v]=hops[u]+1;q.push(e.v);}
+      }
+    }
+    return hops;
+  }
+  function cutCount(c){
+    const h=supplyOf(c); let k=0;
+    for(const si of c.list) if(h[si]<0) k++;
+    return {n:k,hops:h};
+  }
+
+  events.push({k:"era",t:0,civ:0,star:homes[0],
+    txt:`星历 ${Y0}。${n} 个文明各自守着自己的母星，都以为宇宙里只有自己。`});
+
+  snap(); stamp();
+  const taken=i=>owner[i]!==255;
+
+  for(let t=1;t<=N_TICKS;t++){
+    /* ── 干预 ── */
+    ivTick=-1;
+    if(interventions) for(const iv of interventions){
+      if(iv.t!==t) continue;
+      if(iv.type==="seed"&&!taken(iv.star)){
+        const a=ARCH[iv.arch%ARCH.length];
+        const id=civs.length;
+        if(id<8){
+          civs.push({id,name:a.name,short:a.short,color:a.color,arch:a,
+            tech:Math.max(1.2,civs.reduce((m,c)=>Math.max(m,c.tech),0)*0.55),
+            exp:a.exp,aggr:a.aggr,list:[iv.star],capital:iv.star,hq:iv.star,n:1,pop:0.6,
+            alive:true,wars:0,wary:0,peak:1,founded:t,deadAt:-1});
+          owner[iv.star]=id; pop[iv.star]=0.6; age[iv.star]=0;
+          ivTick=t;
+          ev("secede",t,{civ:id,star:iv.star,txt:`<b>${a.name}</b> 在 ${nameOf(iv.star)} 出现——来路不明，档案里第一次记录。`});
+        }
+      }
+      if(iv.type==="war"&&taken(iv.star)){
+        const a=owner[iv.star];
+        let best=-1,bd=1e9;
+        for(const c of civs){
+          if(!c.alive||c.id===a) continue;
+          for(const si of c.list){const dd=g.dist[iv.star*N+si]; if(dd<bd){bd=dd;best=c.id;}}
+        }
+        if(best>=0){ ivTick=t; declareWar(a,best,t,ev,rel,atWar,warStart,civs,rng); }
+      }
+    }
+
+    /* ── 文明 ── */
+    for(const c of civs){
+      if(!c.alive) continue;
+      c.tech=Math.min(12,c.tech+c.arch.tech*0.010*(0.7+0.10*Math.sqrt(c.n))*(1-c.tech/13.2));
+      const range=Math.max(2,3+c.tech*0.75);       // 补给半径（站）
+      c.range=range;
+      const hops=supplyOf(c);
+      c.hops=hops;
+
+      let sum=0;
+      for(const si of c.list){
+        age[si]++;
+        const h=hops[si];
+        if(h<0||h>range*1.5){ pop[si]*=0.90; }     // 失联的据点会枯
+        else {
+          const cap=3+stars[si].hab*7;
+          pop[si]=Math.min(cap,pop[si]*(1+0.012*(1-pop[si]/cap)));
+        }
+        sum+=pop[si];
+      }
+      c.pop=sum;
+
+      for(let k=c.list.length-1;k>=0;k--){
+        const si=c.list[k];
+        if(pop[si]<0.05&&c.list.length>1){
+          owner[si]=255; c.list.splice(k,1);
+          ev("abandon",t,{civ:c.id,star:si,
+            txt:`${nameOf(si)} 补给断绝，守军撤走。`});
+        }
+      }
+      c.n=c.list.length;
+      c.peak=Math.max(c.peak,c.n);
+
+      /* 扩张：只沿着边往外走 */
+      const pExp=(0.10+0.008*Math.min(c.n,14))*c.exp;
+      if(rng()<pExp){
+        let best=-1,bestScore=1e9,bestU=-1;
+        for(const u of c.list){
+          const hu=hops[u]; if(hu<0) continue;
+          for(const e of adj[u]){
+            if(owner[e.v]!==255) continue;
+            const sc=e.d*0.5+stars[e.v].cost*0.8+hu*0.5+rng()*1.8;
+            if(sc<bestScore){bestScore=sc;best=e.v;bestU=u;}
+          }
+        }
+        if(best>=0){
+          const p=clamp(0.92-stars[best].cost*0.09-hops[bestU]*0.018,0.15,0.95);
+          if(rng()<p){
+            owner[best]=c.id; pop[best]=0.35+rng()*0.3; age[best]=0;
+            c.list.push(best); c.n=c.list.length;
+            if(!stars[best].zh&&!stars[best].given){
+              stars[best].given=genName(best*7919+seed*31+7,named);
+              named.add(stars[best].given);
+            }
+            const kind=stars[best].kind==="hub"?"据点":"前哨";
+            const mile=(c.n%10===0);
+            if(stars[best].zh||mile||rng()<0.45){
+              ev("col",t,{civ:c.id,star:best,
+                txt:`<b>${c.short}</b> 在 ${nameOf(best)} 设${kind}${mile?`，第 ${c.n} 站`:""}。`});
+            }
+          }
+        }
+      }
+    }
+
+    /* ── 接触与摩擦：只看共享一条边的两家 ── */
+    for(const e of edges){
+      const oa=owner[e.i], ob=owner[e.j];
+      if(oa===255||ob===255||oa===ob) continue;
+      const a=Math.min(oa,ob), b=Math.max(oa,ob);
+      if(!met[a][b]){
+        met[a][b]=1;
+        const ag=(civs[a].aggr+civs[b].aggr)/2;
+        rel[a][b]=clamp(0.52+(rng()-0.5)*0.5-ag*0.32,0.05,0.95);
+        ev("contact",t,{civ:a,civ2:b,star:e.i,
+          txt:`<b>${civs[a].short}</b> 与 <b>${civs[b].short}</b> 的巡逻队在同一段航路上相遇。${relText(rel[a][b])}`});
+        if(rel[a][b]<0.34&&rng()<0.72) declareWar(a,b,t,ev,rel,atWar,warStart,civs,rng);
+      }else if(rng()<0.055){
+        rel[a][b]=clamp(rel[a][b]-0.004,0,1);
+        if(rel[a][b]<0.34&&!atWar[a][b]&&rng()<0.040)
+          declareWar(a,b,t,ev,rel,atWar,warStart,civs,rng);
+      }
+    }
+
+    /* ── 战争：沿边境那几条边打 ── */
+    for(let a=0;a<8;a++)for(let b=a+1;b<8;b++){
+      if(!atWar[a][b]) continue;
+      const A=civs[a],B=civs[b];
+      if(!A||!B||!A.alive||!B.alive){
+        atWar[a][b]=0;
+        continue;
+      }
+      const dur=t-warStart[a][b];
+      if(dur>24&&rng()<0.012+dur*0.0010){
+        atWar[a][b]=0; warStart[a][b]=-1;
+        rel[a][b]=clamp(rel[a][b]+0.25,0,0.9);
+        ev("peace",t,{civ:a,civ2:b,txt:rng()<0.55
+          ? `<b>${A.short}</b> 与 <b>${B.short}</b> 停战。双方都没有赢。`
+          : `<b>${A.short}</b> 与 <b>${B.short}</b> 签署停火，边界回到几百年前的样子。`});
+        continue;
+      }
+      for(const [atk,def] of [[A,B],[B,A]]){
+        if(rng()>0.26) continue;
+        const fe=[];
+        for(const e of edges){
+          if(owner[e.i]===atk.id&&owner[e.j]===def.id) fe.push([e.i,e.j]);
+          else if(owner[e.j]===atk.id&&owner[e.i]===def.id) fe.push([e.j,e.i]);
+        }
+        if(!fe.length) continue;
+        const [from,to]=fe[Math.floor(rng()*fe.length)];
+        const dh=def.hops?def.hops[to]:0;
+        const ap=atk.tech*(0.7+rng()*0.7);
+        const dp=def.tech*(0.75+rng()*0.75)*(dh<0?0.7:1);
+        if(ap>dp*1.08){
+          const wasCap=(def.capital===to);
+          owner[to]=atk.id; pop[to]*=0.45; age[to]=0;
+          def.list=def.list.filter(x=>x!==to);
+          atk.list.push(to); atk.n=atk.list.length; def.n=def.list.length;
+          if(rng()<0.55){
+            const loss=Math.round(pop[to]*80+6);
+            const q=rng();
+            const txt=q<0.45
+              ? `${nameOf(to)} 陷落。<b>${atk.short}</b> 攻占 <b>${def.short}</b> 的据点，${loss} 万人流散。`
+              : q<0.75
+              ? `在 ${nameOf(to)}，<b>${def.short}</b> 的最后一条防线崩溃。${loss} 万人下落不明。`
+              : `${nameOf(to)} 易手。<b>${atk.short}</b> 的旗帜升起时，港口还在燃烧。`;
+            ev("battle",t,{civ:atk.id,civ2:def.id,star:to,txt});
+          }
+          if(wasCap&&def.list.length){
+            def.capital=def.list.slice().sort((x,y)=>pop[y]-pop[x])[0];
+            def.hq=def.capital;
+            ev("hq",t,{civ:def.id,star:def.capital,
+              txt:`<b>${def.short}</b> 母星失守，流亡政府迁往 ${nameOf(def.capital)}。`});
+          }
+          if(def.list.length===0){
+            def.alive=false; def.deadAt=t;
+            ev("die",t,{civ:def.id,star:to,
+              txt:`<b>${def.short}</b> 灭亡。最后一条信号来自 ${nameOf(to)}。`});
+            atWar[a][b]=0;
+          }else{
+            const cc=cutCount(def);
+            if(cc.n>=2){
+              ev("cut",t,{civ:def.id,star:to,
+                txt:`<b>${def.short}</b> 的补给线在 ${nameOf(to)} 被切断，${cc.n} 处据点与母星失联。`});
+            }
+          }
+        }else{
+          pop[to]*=0.88;
+        }
+      }
+      if(!A.alive||!B.alive){ atWar[a][b]=0; }
+    }
+
+    /* ── 分裂 ── */
+    for(const c of civs){
+      if(!c.alive||c.n<6||civs.length>=8) continue;
+      if(rng()>0.0012) continue;
+      const far=c.list.slice().sort((x,y)=>(c.hops?c.hops[y]:0)-(c.hops?c.hops[x]:0))[0];
+      if(!far||far===c.capital) continue;
+      const used=new Set(civs.map(x=>x.arch));
+      const free=ARCH.filter(x=>!used.has(x));
+      const a=free.length?free[Math.floor(rng()*free.length)]
+        :{name:c.arch.name+"·分离派",short:c.arch.short+"·分离派",color:c.color,
+          exp:c.arch.exp,aggr:c.arch.aggr,tech:c.arch.tech,desc:c.arch.desc};
+      const id=civs.length;
+      civs.push({id,name:a.name,short:a.short,color:a.color,arch:a,
+        tech:c.tech*0.85,exp:a.exp,aggr:a.aggr,list:[far],capital:far,hq:far,n:1,pop:pop[far],
+        alive:true,wars:0,wary:0,peak:1,founded:t,deadAt:-1});
+      c.list=c.list.filter(x=>x!==far); c.n=c.list.length;
+      owner[far]=id;
+      ev("secede",t,{civ:id,civ2:c.id,star:far,
+        txt:`<b>${nameOf(far)}</b> 宣布脱离 <b>${c.short}</b>，自称 <b>${a.name}</b>。`});
+    }
+
+    /* ── 纪事 ── */
+    if(t%60===0){
+      const alive=civs.filter(c=>c.alive).sort((x,y)=>y.n-x.n);
+      if(alive.length){
+        const lead=alive[0], second=alive[1];
+        let wc=0; for(let i=0;i<8;i++)for(let j=i+1;j<8;j++) if(atWar[i][j]) wc++;
+        const tail=wc>0?`${wc} 条战线同时燃烧。`:(rng()<0.5?"星海安静得反常。":"没有一份档案记得和平是怎么维持的。");
+        ev("era",t,{civ:lead.id,
+          txt:`<b>${lead.short}</b> 以 ${lead.n} 处据点居首${second?`，<b>${second.short}</b> 紧随其后（${second.n} 处）`:""}。${tail}`});
+      }
+    }
+    if(t%17===0&&rng()<0.75){
+      const alive=civs.filter(c=>c.alive);
+      if(alive.length){
+        const c=alive[Math.floor(rng()*alive.length)];
+        const si=c.list[Math.floor(rng()*c.list.length)];
+        const flav=[
+          `${nameOf(si)} 的中继站收到一段重复了一千年的编码，无人能解。`,
+          `<b>${c.short}</b> 在 ${nameOf(si)} 拆除了第一座轨道环。理由：不需要了。`,
+          `${nameOf(si)} 的档案官记录：这一天没有发生任何事。此后三百年里，这句话被反复引用。`,
+          `<b>${c.short}</b> 宣布 <b>${nameOf(si)}</b> 为圣地，禁止一切非授权降落。`,
+          `${nameOf(si)} 的领航员第一次走完整条航线——四站，十一天，比上一次快了六年。`,
+          `<b>${c.short}</b> 的船队在 ${nameOf(si)} 外缘发现一座空站，站还在运转。`
+        ];
+        ev("flavor",t,{civ:c.id,star:si,txt:flav[Math.floor(rng()*flav.length)]});
+      }
+    }
+
+    for(const c of civs){
+      if(!c.alive){ c.wars=0; c.n=0; for(let i=0;i<N;i++) if(owner[i]===c.id) owner[i]=255; continue; }
+      let wc=0;
+      for(let k=0;k<8;k++){
+        if(k===c.id||!civs[k]||!civs[k].alive) continue;
+        const x=Math.min(c.id,k), y=Math.max(c.id,k);
+        if(atWar[x][y]) wc++;
+      }
+      c.wars=wc;
+      c.wary=Math.max(0,c.wary+(wc>0?1:-0.5));
+    }
+
+    snap(); stamp();
+  }
+
+  function relText(r){
+    if(r<0.2) return "双方在第一时间就锁定了对方。";
+    if(r<0.4) return "谈判只持续了六个小时。";
+    if(r<0.6) return "彼此都保持了距离，也都没有离开。";
+    if(r<0.8) return "第一批商船在二十年后抵达。";
+    return "两边的语言学家花了三百年，才确认对方也在说「你好」。";
+  }
+
+  const final=civs.map(c=>({...c}));
+  return {uni:g,civs:final,histOwner,histMeta,histPop,histWars,events,seed,N:nCivs,archIdx};
+}
+
+function declareWar(a,b,t,ev,rel,atWar,warStart,civs,rng){
+  if(a===b) return;
+  const x=Math.min(a,b),y=Math.max(a,b);
+  if(atWar[x][y]) return;
+  atWar[x][y]=1; warStart[x][y]=t; rel[x][y]=0.05;
+  const tv=[`<b>${civs[a].short}</b> 对 <b>${civs[b].short}</b> 宣战。`,
+            `<b>${civs[a].short}</b> 的议会以压倒多数通过战争授权，目标：<b>${civs[b].short}</b>。`,
+            `没有宣战书。<b>${civs[a].short}</b> 的舰队直接越过了边界。`];
+  ev("war",t,{civ:a,civ2:b,txt:tv[Math.floor(rng()*3)]});
+}
+
+/* ══════════════════════════════════════════════════════════════════
+   4. 状态
+   ══════════════════════════════════════════════════════════════════ */
+const Q=new URLSearchParams(location.search);
+const SEED=parseInt(Q.get("seed")||"7",10)||7;
+const NCIV=clamp(parseInt(Q.get("civs")||"5",10)||5,2,8);
+
+let uni=buildGraph(SEED);
+let sim=null;
+let T=clamp(parseInt(Q.get("t")||"0",10)||0,0,N_TICKS), playing=false, speed=1, acc=0;
+const MS_PER_TICK=180;
+let interventions=[];
+let focusStar=-1, hoverStar=-1, selCiv=-1;
+const pulses=[];
+
+function build(){
+  sim=simulate(SEED,NCIV,interventions);
+  uni=sim.uni;
+  sim.evByStar=[];
+  for(let i=0;i<uni.N;i++) sim.evByStar.push([]);
+  for(let k=0;k<sim.events.length;k++){
+    const e=sim.events[k];
+    if(e.star!=null&&e.star>=0&&e.star<uni.N) sim.evByStar[e.star].push(k);
+  }
+  T=Math.min(T,N_TICKS);
+  buildSprites();
+  setTick(T,true);
+}
+function rerun(keepT){
+  const t=T; build(); if(keepT){T=-1;setTick(t,true);}
+}
+
+function hopsAt(civId,t){
+  const own=sim.histOwner[t];
+  const hops=new Int16Array(uni.N).fill(-1);
+  const c=sim.civs[civId];
+  const meta=sim.histMeta[t]&&sim.histMeta[t][civId];
+  const cap=meta?meta.cap:(c?c.capital:-1);
+  if(!c||cap<0||own[cap]!==civId) return hops;
+  const q=[cap]; hops[cap]=0;
+  for(let k=0;k<q.length;k++){
+    const u=q[k];
+    for(const e of uni.adj[u]) if(own[e.v]===civId&&hops[e.v]<0){hops[e.v]=hops[u]+1;q.push(e.v);}
+  }
+  return hops;
+}
+
+function lastEventAt(i,t){
+  const list=sim.evByStar&&sim.evByStar[i];
+  if(!list||!list.length) return null;
+  let lo=0,hi=list.length-1,ans=-1;
+  while(lo<=hi){
+    const m=(lo+hi)>>1;
+    if(sim.events[list[m]].t<=t){ans=list[m];lo=m+1;} else hi=m-1;
+  }
+  return ans<0?null:sim.events[ans];
+}
+
+/* ══════════════════════════════════════════════════════════════════
+   5. 渲染
+   ══════════════════════════════════════════════════════════════════ */
+const cv=document.getElementById("sky");
+const ctx=cv.getContext("2d",{alpha:false});
+let W=0,H=0,DPR=1,focal=1000;
+const cam={yaw:0.62,pitch:-0.60,dist:138,yawT:0.62,pitchT:-0.60,distT:138,fx:0,fy:0,fz:0};
+const toggles={civ:true,lane:true,ruler:true,label:true,dust:true,spin:false,topo:false};
+let ORTHO=false;
+function setView(top){
+  ORTHO=!!top;
+  cam.pitchT=top?-Math.PI/2:-0.62;
+}
+
+let SPR={};
+
+function makeGlow(color,size,stops){
+  const c=document.createElement("canvas");c.width=c.height=size;
+  const g=c.getContext("2d");
+  const r=size/2;
+  const grd=g.createRadialGradient(r,r,0,r,r,r);
+  for(const [p,a] of stops) grd.addColorStop(p,rgba(color,a));
+  g.fillStyle=grd;g.beginPath();g.arc(r,r,r,0,7);g.fill();
+  return c;
+}
+function makeWhite(size){
+  const c=document.createElement("canvas");c.width=c.height=size;
+  const g=c.getContext("2d");const r=size/2;
+  const grd=g.createRadialGradient(r,r,0,r,r,r);
+  grd.addColorStop(0,"rgba(255,255,255,1)");
+  grd.addColorStop(0.35,"rgba(255,255,255,.75)");
+  grd.addColorStop(1,"rgba(255,255,255,0)");
+  g.fillStyle=grd;g.beginPath();g.arc(r,r,r,0,7);g.fill();
+  return c;
+}
+function buildSprites(){
+  SPR={};
+  const cache={};
+  for(const s of uni.stars){
+    if(!cache[s.col]){
+      cache[s.col]=makeGlow(s.col,128,[[0,.95],[.10,.62],[.28,.22],[.55,.06],[1,0]]);
+    }
+  }
+  SPR.star=cache;
+  SPR.core=makeWhite(64);
+  SPR.terr={};
+  for(const c of sim.civs){
+    if(!SPR.terr[c.color]) SPR.terr[c.color]=makeGlow(c.color,128,[[0,.55],[.30,.20],[.62,.06],[1,0]]);
+  }
+  buildDust();
+}
+
+/* 星尘：远景视差层 */
+let dust=[];
+function buildDust(){
+  const rng=mulberry32(SEED*77+5);
+  dust=[];
+  for(let i=0;i<620;i++){
+    const r=210+rng()*420;
+    const ct=2*rng()-1, ph=rng()*Math.PI*2, st=Math.sqrt(1-ct*ct);
+    dust.push({x:r*st*Math.cos(ph),y:r*st*Math.sin(ph),z:r*ct,
+      a:0.15+rng()*0.45, s:0.5+rng()*1.1,
+      c:rng()<0.7?"#cfe0ff":(rng()<0.5?"#ffe3c4":"#a8c6ff")});
+  }
+}
+
+/* 星云背景 */
+let nebula=null;
+function buildNebula(){
+  const S=900;
+  const c=document.createElement("canvas");c.width=c.height=S;
+  const g=c.getContext("2d");
+  const rng=mulberry32(SEED*31+17);
+  const cols=["#1b2f6b","#2a1f5e","#0f3a4a","#3a1f3f","#12344f"];
+  g.globalCompositeOperation="lighter";
+  for(let i=0;i<16;i++){
+    const x=rng()*S,y=rng()*S,r=90+rng()*300;
+    const grd=g.createRadialGradient(x,y,0,x,y,r);
+    const col=cols[Math.floor(rng()*cols.length)];
+    grd.addColorStop(0,rgba(col,0.30+rng()*0.26));
+    grd.addColorStop(0.5,rgba(col,0.075));
+    grd.addColorStop(1,rgba(col,0));
+    g.fillStyle=grd;g.beginPath();g.arc(x,y,r,0,7);g.fill();
+  }
+  nebula=c;
+}
+
+function resize(){
+  DPR=Math.min(2,window.devicePixelRatio||1);
+  W=cv.clientWidth;H=cv.clientHeight;
+  cv.width=Math.round(W*DPR);cv.height=Math.round(H*DPR);
+  ctx.setTransform(DPR,0,0,DPR,0,0);
+  focal=Math.max(H*2.10,1200);
+  buildNebula();
+}
+
+const P={x:0,y:0,s:0,z:0};
+function proj(x,y,z){
+  const dx=x-cam.fx,dy=y-cam.fy,dz=z-cam.fz;
+  const cy=Math.cos(cam.yaw),sy=Math.sin(cam.yaw);
+  const x1=dx*cy-dz*sy, z1=dx*sy+dz*cy;
+  const cp=Math.cos(cam.pitch),sp=Math.sin(cam.pitch);
+  const y2=dy*cp-z1*sp, z2=dy*sp+z1*cp;
+  const zc=z2+cam.dist;
+  if(zc<2) return null;
+  const s=ORTHO?focal/cam.dist:focal/zc;
+  P.x=W*0.5+x1*s; P.y=H*0.5-y2*s; P.s=s; P.z=zc;
+  return P;
+}
+
+let lastOwnerShown=null;
+function setTick(t,force){
+  t=clamp(t,0,N_TICKS);
+  if(t===T&&!force) return;
+  T=t;
+  const own=sim.histOwner[T];
+  if(lastOwnerShown&&force!==true){
+    for(let i=0;i<own.length;i++){
+      if(own[i]!==lastOwnerShown[i]&&own[i]!==255){
+        pulses.push({x:sim.uni.stars[i].x,y:sim.uni.stars[i].y,z:sim.uni.stars[i].z,t0:performance.now(),
+          col:own[i]<sim.civs.length?sim.civs[own[i]].color:"#fff"});
+      }
+    }
+  }
+  lastOwnerShown=own.slice();
+  syncUI();
+}
+
+/* ---------- 绘制 ---------- */
+let lastT=0;
+function frame(now){
+  const dt=Math.min(60,now-lastT||16); lastT=now;
+  if(toggles.spin&&!drag) cam.yawT+=dt*0.000050;
+  cam.yaw+=(cam.yawT-cam.yaw)*0.16;
+  cam.pitch+=(cam.pitchT-cam.pitch)*0.16;
+  cam.dist+=(cam.distT-cam.dist)*0.16;
+  if(playing){
+    acc+=dt*speed;
+    while(acc>=MS_PER_TICK){
+      acc-=MS_PER_TICK;
+      if(T<N_TICKS){ T++; lastOwnerShown=sim.histOwner[T].slice(); syncUI(); }
+      else { playing=false; updatePlayBtn(); break; }
+    }
+  }
+  draw(now);
+  requestAnimationFrame(frame);
+}
+
+function draw(now){
+  ctx.globalCompositeOperation="source-over";
+  ctx.globalAlpha=1;
+  ctx.fillStyle="#04060d";
+  ctx.fillRect(0,0,W,H);
+
+  // 星云（随视角轻微视差）
+  if(nebula){
+    ctx.globalCompositeOperation="lighter";
+    const ox=Math.sin(cam.yaw)*110, oy=Math.sin(cam.pitch)*70;
+    ctx.globalAlpha=0.9;
+    const S=Math.max(W,H)*1.7;
+    ctx.drawImage(nebula,W*0.5-S*0.5+ox,H*0.5-S*0.5+oy,S,S);
+    ctx.globalAlpha=0.6;
+    ctx.drawImage(nebula,W*0.5-S*0.42-ox*1.6,H*0.5-S*0.42-oy*1.6,S*0.84,S*0.84);
+  }
+
+  // 远景尘埃
+  if(toggles.dust){
+    ctx.globalCompositeOperation="lighter";
+    for(const d of dust){
+      const p=proj(d.x,d.y,d.z); if(!p) continue;
+      if(p.x<-20||p.x>W+20||p.y<-20||p.y>H+20) continue;
+      const a=d.a*clamp((p.z-60)/400,0,1)*0.8;
+      if(a<=0.01) continue;
+      ctx.globalAlpha=a;
+      ctx.fillStyle=d.c;
+      ctx.fillRect(p.x,p.y,d.s,d.s);
+    }
+  }
+
+  // 标尺：太阳系为中心的同心圆（赤道面）
+  if(toggles.ruler) drawRuler();
+  if(toggles.civ) drawTerritory(now);
+  if(toggles.lane) drawLanes();
+  drawStars(now);
+  if(toggles.label) drawLabels();
+  drawPulses(now);
+  ctx.globalCompositeOperation="source-over";
+  ctx.globalAlpha=1;
+}
+
+function drawRuler(){
+  ctx.globalCompositeOperation="lighter";
+  ctx.lineWidth=0.9;
+  const R=46;
+  const al=r=>clamp(0.42*(1-r/R*0.80),0.015,0.42);
+  const seg=(x1,z1,x2,z2,a)=>{
+    const p1=proj(x1,0,z1); if(!p1) return;
+    const ax=p1.x, ay=p1.y, az=p1.z;
+    const p2=proj(x2,0,z2); if(!p2) return;
+    if(az<3||p2.z<3) return;
+    ctx.beginPath();ctx.moveTo(ax,ay);ctx.lineTo(p2.x,p2.y);
+    ctx.strokeStyle="rgba(118,164,224,"+a.toFixed(3)+")";
+    ctx.stroke();
+  };
+  for(let z0=-40;z0<=40;z0+=10){
+    for(let x=-R;x<R;x+=12){
+      const x2=Math.min(x+12,R);
+      const r1=Math.hypot(x,z0), r2=Math.hypot(x2,z0);
+      if(r1>R||r2>R) continue;
+      const a=al((r1+r2)/2); if(a<0.012) continue;
+      seg(x,z0,x2,z0,a);
+    }
+  }
+  for(let x0=-40;x0<=40;x0+=10){
+    for(let z=-R;z<R;z+=12){
+      const z2=Math.min(z+12,R);
+      const r1=Math.hypot(x0,z), r2=Math.hypot(x0,z2);
+      if(r1>R||r2>R) continue;
+      const a=al((r1+r2)/2); if(a<0.012) continue;
+      seg(x0,z,x0,z2,a);
+    }
+  }
+  for(const R0 of [10,20,30]){
+    const a=al(R0)*1.6;
+    ctx.beginPath();
+    let started=false;
+    for(let i=0;i<=72;i++){
+      const th=i/72*Math.PI*2;
+      const q=proj(Math.cos(th)*R0,0,Math.sin(th)*R0);
+      if(!q){started=false;continue;}
+      if(!started){ctx.moveTo(q.x,q.y);started=true;} else ctx.lineTo(q.x,q.y);
+    }
+    ctx.strokeStyle="rgba(120,170,230,"+a.toFixed(3)+")";
+    ctx.stroke();
+  }
+  ctx.globalAlpha=1;
+  drawScaleBar();
+}
+
+function drawScaleBar(){
+  const pxPerLy=focal/cam.dist;
+  let L=10;
+  for(const c of [2,5,10,20,50,100,200]){ if(c*pxPerLy>70&&c*pxPerLy<190){L=c;break;} }
+  const w=L*pxPerLy;
+  const x=W*0.5-w*0.5, y=46;
+  ctx.globalCompositeOperation="source-over";
+  ctx.strokeStyle="rgba(170,210,245,.72)";ctx.lineWidth=1;
+  ctx.beginPath();
+  ctx.moveTo(x,y-4);ctx.lineTo(x,y+4);
+  ctx.moveTo(x,y);ctx.lineTo(x+w,y);
+  ctx.moveTo(x+w,y-4);ctx.lineTo(x+w,y+4);
+  ctx.stroke();
+  ctx.fillStyle="rgba(185,215,245,.8)";
+  ctx.font="9px ui-monospace,monospace";
+  ctx.textAlign="center";
+  ctx.fillText(L+" 光年",x+w*0.5,y-8);
+  ctx.textAlign="left";
+}
+
+function drawTerritory(now){
+  const own=sim.histOwner[T], pops=sim.histPop[T];
+  const order=[];
+  for(let i=0;i<uni.N;i++){
+    if(own[i]===255) continue;
+    const st=uni.stars[i];
+    const p=proj(st.x,st.y,st.z); if(!p) continue;
+    order.push({i,x:p.x,y:p.y,s:p.s,z:p.z,c:own[i]});
+  }
+  order.sort((a,b)=>b.z-a.z);
+  ctx.globalCompositeOperation="lighter";
+  for(const o of order){
+    const c=sim.civs[o.c]; if(!c) continue;
+    const spr=SPR.terr[c.color]; if(!spr) continue;
+    const st=uni.stars[o.i];
+    const rl=(st.kind==="hub"?2.4:1.7)+2.4*clamp(Math.sqrt((pops[o.i]||0.4)/6),0,1);
+    const rr=rl*o.s;
+    const fade=clamp(1-(o.z-cam.dist+120)/280,0.15,1);
+    ctx.globalAlpha=(selCiv>=0&&selCiv!==o.c?0.06:0.32)*fade;
+    ctx.drawImage(spr,o.x-rr,o.y-rr,rr*2,rr*2);
+  }
+  ctx.globalAlpha=1;
+}
+
+function drawLanes(){
+  const own=sim.histOwner[T];
+  ctx.globalCompositeOperation="lighter";
+  for(const e of uni.edges){
+    const A=uni.stars[e.i],B=uni.stars[e.j];
+    const p1=proj(A.x,A.y,A.z); if(!p1) continue;
+    const ax=p1.x, ay=p1.y, az=p1.z;
+    const p2=proj(B.x,B.y,B.z); if(!p2) continue;
+    if(az<3) continue;
+    const oa=own[e.i], ob=own[e.j];
+    let col,w=0.7;
+    if(oa!==255&&oa===ob&&sim.civs[oa]){
+      col=rgba(sim.civs[oa].color,(selCiv>=0&&selCiv!==oa)?0.05:0.42); w=1.05;
+    }else if(oa!==255||ob!==255){
+      col="rgba(140,175,215,0.135)";
+    }else{
+      col="rgba(108,138,178,0.075)";
+    }
+    ctx.beginPath();ctx.moveTo(ax,ay);ctx.lineTo(p2.x,p2.y);
+    ctx.strokeStyle=col;ctx.lineWidth=w;ctx.stroke();
+  }
+}
+
+const _order=[];
+function drawStars(now){
+  const own=sim.histOwner[T];
+  _order.length=0;
+  for(let i=0;i<uni.N;i++){
+    const st=uni.stars[i];
+    const p=proj(st.x,st.y,st.z); if(!p) continue;
+    if(p.x<-160||p.x>W+160||p.y<-160||p.y>H+160) continue;
+    _order.push({i,x:p.x,y:p.y,s:p.s,z:p.z});
+  }
+  _order.sort((a,b)=>b.z-a.z);
+  ctx.globalCompositeOperation="lighter";
+  for(const o of _order){
+    const st=uni.stars[o.i];
+    const dimmed=selCiv>=0&&own[o.i]!==255&&own[o.i]!==selCiv;
+    const fade=clamp(1.25-(o.z-cam.dist)/300,0.25,1);
+    const a=(dimmed?0.2:1)*fade;
+    if(st.kind==="hub"){
+      const kz=clamp(o.s/10.7,0.45,2.6);
+      const glowR=Math.max(2.0,st.coreR*3.3*(0.55+0.45*kz));
+      ctx.globalAlpha=a*0.85;
+      ctx.drawImage(SPR.star[st.col]||SPR.star["#dce8ff"],o.x-glowR,o.y-glowR,glowR*2,glowR*2);
+      const cr=Math.max(0.5,st.coreR*0.52*(0.5+0.5*kz));
+      ctx.globalAlpha=a*0.95;
+      ctx.drawImage(SPR.core,o.x-cr,o.y-cr,cr*2,cr*2);
+    }else{
+      const oi=own[o.i];
+      const owned=oi!==255;
+      const rr=Math.max(1.3,1.9*(o.s/10.7));
+      if(owned){
+        const c=sim.civs[oi];
+        ctx.globalAlpha=a*0.28;
+        ctx.beginPath();ctx.arc(o.x,o.y,rr*3.4,0,7);
+        ctx.strokeStyle=rgba(c.color,1);ctx.lineWidth=0.7;ctx.stroke();
+        ctx.globalAlpha=a*1.0;
+        ctx.fillStyle=c.color;
+      }else{
+        ctx.globalAlpha=a*0.42;
+        ctx.fillStyle="#93aac8";
+      }
+      ctx.beginPath();ctx.arc(o.x,o.y,rr,0,7);ctx.fill();
+    }
+  }
+  ctx.globalAlpha=1;
+
+  for(const o of _order){
+    if(o.i!==focusStar&&o.i!==hoverStar) continue;
+    const st=uni.stars[o.i];
+    const r=clamp(st.coreR*o.s*0.45+8,10,30);
+    ctx.globalCompositeOperation="lighter";
+    ctx.beginPath();ctx.arc(o.x,o.y,r,0,7);
+    ctx.strokeStyle=o.i===focusStar?"rgba(127,220,255,.85)":"rgba(200,225,255,.4)";
+    ctx.lineWidth=o.i===focusStar?1.1:0.7;ctx.stroke();
+    if(o.i===focusStar){
+      ctx.beginPath();ctx.arc(o.x,o.y,r+5,0,7);
+      ctx.strokeStyle="rgba(127,220,255,.3)";ctx.lineWidth=0.6;
+      ctx.setLineDash([2,5]);ctx.stroke();ctx.setLineDash([]);
+    }
+    ctx.globalCompositeOperation="source-over";
+  }
+}
+
+const labelA=new Map();
+function drawLabels(){
+  const own=sim.histOwner[T];
+  const cands=[];
+  for(let i=0;i<uni.N;i++){
+    const st=uni.stars[i];
+    const p=proj(st.x,st.y,st.z); if(!p) continue;
+    if(p.x<-90||p.x>W+90||p.y<-30||p.y>H+40) continue;
+    let w=0;
+    if(i===focusStar||i===hoverStar) w=260;
+    else if(own[i]!==255&&sim.civs[own[i]]&&sim.civs[own[i]].hq===i) w=150;
+    else if(st.real) w=30+st.lum*34;
+    else if(st.given) w=22+st.lum*12;
+    else if(p.s>19) w=st.lum*7;
+    if(w<=0) continue;
+    if(labelA.has(i)) w*=1.7;          // 迟滞：已经贴上的不轻易让位
+    cands.push({i,x:p.x,y:p.y,w,st});
+  }
+  cands.sort((a,b)=>b.w-a.w);
+  ctx.globalCompositeOperation="source-over";
+  ctx.font="10px ui-monospace,'SF Mono',Menlo,monospace";
+  if("letterSpacing" in ctx) ctx.letterSpacing="0.6px";
+  const used=[], shown=new Map();
+  const free=(x,y,w,h)=>{
+    for(const u of used) if(Math.abs(x-u.x)<(w+u.w)/2+6&&Math.abs(y-u.y)<(h+u.h)/2+4) return false;
+    return true;
+  };
+  const maxLabels=ORTHO?26:22;
+  for(const c of cands){
+    if(shown.size>=maxLabels) break;
+    const label=c.st.zh||c.st.given||c.st.des;
+    const w=ctx.measureText(label).width;
+    const lx=c.x+Math.max(9,c.st.coreR*2.4), ly=c.y-7;
+    if(!free(lx+w/2,ly-5,w+10,12)) continue;
+    used.push({x:lx+w/2,y:ly-5,w:w+10,h:12});
+    shown.set(c.i,{c,lx,ly,w});
+  }
+  // 淡入淡出
+  for(const [i,v] of shown){
+    const a=labelA.get(i)||0;
+    labelA.set(i,Math.min(1,a+0.16));
+  }
+  for(const [i,a] of [...labelA]){
+    if(shown.has(i)) continue;
+    const n=a-0.11;
+    if(n<=0.01) labelA.delete(i); else labelA.set(i,n);
+  }
+  // 画（顺序：先画淡出的，再画淡入的）
+  for(const [i,a] of labelA){
+    const v=shown.get(i); if(!v) continue;
+    const {c,lx,ly}=v;
+    const civ=own[c.i]!==255?sim.civs[own[c.i]]:null;
+    ctx.globalAlpha=a;
+    ctx.beginPath();ctx.moveTo(c.x+3,c.y-2);ctx.lineTo(lx-3,ly+1);
+    ctx.strokeStyle="rgba(150,185,230,.22)";ctx.lineWidth=0.6;ctx.stroke();
+    const txt=c.st.zh||c.st.given||c.st.des;
+    ctx.lineJoin="round";
+    ctx.strokeStyle="rgba(3,7,15,.9)";ctx.lineWidth=3;
+    ctx.strokeText(txt,lx,ly+3);
+    ctx.fillStyle=c.i===focusStar?"#eaf8ff":(civ?mixWhite(civ.color,.42):"rgba(206,219,235,.8)");
+    ctx.fillText(txt,lx,ly+3);
+  }
+  ctx.globalAlpha=1;
+  if("letterSpacing" in ctx) ctx.letterSpacing="0px";
+}
+
+function drawPulses(now){
+  ctx.globalCompositeOperation="lighter";
+  for(let k=pulses.length-1;k>=0;k--){
+    const p=pulses[k];
+    const age=(now-p.t0)/1500;
+    if(age>1){pulses.splice(k,1);continue;}
+    const pr=proj(p.x,p.y,p.z); if(!pr) continue;
+    const r=(6+age*46)*Math.max(0.35,pr.s*0.55);
+    ctx.beginPath();ctx.arc(pr.x,pr.y,r,0,7);
+    ctx.strokeStyle=rgba(p.col,(1-age)*0.55);
+    ctx.lineWidth=1.2*(1-age);
+    ctx.stroke();
+  }
+  ctx.globalCompositeOperation="source-over";
+  ctx.globalAlpha=1;
+}
+
+/* ══════════════════════════════════════════════════════════════════
+   6. 交互
+   ══════════════════════════════════════════════════════════════════ */
+let drag=null, dragMoved=0;
+
+cv.addEventListener("pointerdown",e=>{
+  cv.setPointerCapture(e.pointerId);
+  drag={x:e.clientX,y:e.clientY,pan:e.button===2||e.shiftKey};
+  dragMoved=0;
+  cv.classList.add("drag");
+  $("tip").classList.remove("on");
+});
+cv.addEventListener("pointermove",e=>{
+  if(drag){
+    const dx=e.clientX-drag.x, dy=e.clientY-drag.y;
+    drag.x=e.clientX;drag.y=e.clientY;
+    dragMoved+=Math.abs(dx)+Math.abs(dy);
+    if(drag.pan){
+      const k=cam.dist/focal;
+      const cy=Math.cos(cam.yaw),sy=Math.sin(cam.yaw);
+      const cp=Math.cos(cam.pitch),sp=Math.sin(cam.pitch);
+      cam.fx-=dx*cy*k; cam.fz+=dx*sy*k;
+      cam.fx+=sy*sp*dy*k; cam.fz+=cy*sp*dy*k;
+    }else{
+      cam.yawT-=dx*0.0034;
+      if(!ORTHO) cam.pitchT=clamp(cam.pitchT+dy*0.0030,-1.45,1.45);
+    }
+  }else{
+    const hit=pick(e.clientX,e.clientY);
+    if(hit!==hoverStar){hoverStar=hit;tipFor=-1;}
+    cv.style.cursor=hit>=0?"pointer":"grab";
+    updateTip(e.clientX,e.clientY);
+  }
+});
+cv.addEventListener("pointerup",e=>{
+  if(drag&&dragMoved<5){
+    const hit=pick(e.clientX,e.clientY);
+    selectStar(hit);
+  }
+  drag=null;cv.classList.remove("drag");
+});
+cv.addEventListener("pointerleave",()=>{hoverStar=-1;tipFor=-1;$("tip").classList.remove("on");});
+cv.addEventListener("contextmenu",e=>e.preventDefault());
+cv.addEventListener("wheel",e=>{
+  e.preventDefault();
+  cam.distT=clamp(cam.distT*Math.exp(e.deltaY*0.0011),26,600);
+},{passive:false});
+
+let tipFor=-1;
+function updateTip(mx,my){
+  const el=$("tip");
+  if(hoverStar<0){el.classList.remove("on");return;}
+  if(tipFor!==hoverStar){
+    tipFor=hoverStar;
+    const st=uni.stars[hoverStar];
+    const own=sim.histOwner[T];
+    const c=own[hoverStar]!==255?sim.civs[own[hoverStar]]:null;
+    const ev=lastEventAt(hoverStar,T);
+    const nm=st.zh||st.given||st.des;
+    const sub=st.zh?st.des:(st.given?"殖民后命名":"未编目");
+    el.innerHTML=`<div class="tt-nm">${nm}<span>${sub} · ${st.spec}</span></div>`+
+      (c?`<div class="tt-own"><i style="background:${c.color}"></i>${c.name}</div>`
+        :`<div class="tt-own dim">无主星</div>`)+
+      `<div class="tt-meta">${st.r0.toFixed(1)} ly${c?` · 人口 ${(sim.histPop[T][hoverStar]||0).toFixed(1)}`:""}${c&&hopsAt(c.id,T)[hoverStar]>=0?` · ${hopsAt(c.id,T)[hoverStar]} 站`:""}</div>`+
+      (ev?`<div class="tt-ev">${yearOf(ev.t)} · ${ev.txt}</div>`
+         :`<div class="tt-ev" style="color:#42516688">还没有人在这里留下记录。</div>`);
+  }
+  el.classList.add("on");
+  const r=el.getBoundingClientRect();
+  let x=mx+16,y=my+14;
+  if(x+r.width>window.innerWidth-12) x=mx-r.width-16;
+  if(y+r.height>window.innerHeight-12) y=my-r.height-14;
+  el.style.transform=`translate(${Math.round(x)}px,${Math.round(y)}px)`;
+}
+
+function pick(mx,my){
+  let best=-1,bd=26*26;
+  for(let i=0;i<uni.N;i++){
+    const s=uni.stars[i];
+    const p=proj(s.x,s.y,s.z); if(!p) continue;
+    const d=(p.x-mx)**2+(p.y-my)**2;
+    // 亮星给一点宽容
+    const tol=Math.max(14,10+s.coreR*p.s*0.5);
+    if(d<Math.min(bd,tol*tol)){ bd=d; best=i; }
+  }
+  return best;
+}
+
+function selectStar(i){
+  focusStar=i;
+  renderInspector();
+  if(i>=0){
+    const s=uni.stars[i];
+    animFocus(s.x,s.y,s.z);
+  }
+}
+let animFrom=null,animT0=0;
+function animFocus(x,y,z){
+  animFrom={x:cam.fx,y:cam.fy,z:cam.fz,t0:performance.now()};
+  animTo={x,y,z};
+}
+let animTo=null;
+function stepFocus(now){
+  if(!animFrom||!animTo) return;
+  const k=clamp((now-animFrom.t0)/700,0,1);
+  const e=1-Math.pow(1-k,3);
+  cam.fx=lerp(animFrom.x,animTo.x,e);
+  cam.fy=lerp(animFrom.y,animTo.y,e);
+  cam.fz=lerp(animFrom.z,animTo.z,e);
+  if(k>=1){animFrom=animTo=null;}
+}
+// 把 stepFocus 挂进主循环
+const _draw=draw;
+draw=function(now){ stepFocus(now); _draw(now); };
+
+window.addEventListener("keydown",e=>{
+  if(e.target.tagName==="INPUT") return;
+  if(e.code==="Space"){e.preventDefault();togglePlay();}
+  if(e.code==="ArrowRight"){e.preventDefault();setTick(T+1);}
+  if(e.code==="ArrowLeft"){e.preventDefault();setTick(T-1);}
+  if(e.code==="Escape"){selectStar(-1);}
+});
+
+/* ══════════════════════════════════════════════════════════════════
+   7. 界面同步
+   ══════════════════════════════════════════════════════════════════ */
+const $=id=>document.getElementById(id);
+let lastUI=-1;
+
+function syncUI(){
+  const yr=yearOf(T);
+  $("year").textContent=yr;
+  const own=sim.histOwner[T];
+  let claimed=0; const perCiv=new Array(8).fill(0);
+  for(let i=0;i<own.length;i++) if(own[i]!==255){claimed++;perCiv[own[i]]++;}
+  const meta=sim.histMeta[T]||[];
+  let alive=0; for(const m of meta) if(m.alive) alive++;
+  const wars=sim.histWars[T]||0;
+  $("era").innerHTML=`<b>${alive}</b> 个文明 · <b>${claimed}</b> 个殖民地 · <b>${wars}</b> 处战火`;
+
+  // 势力
+  const cl=[];
+  for(const c of sim.civs){
+    const m=meta[c.id];
+    if(!m) continue;                       // 这一年还没出生
+    const n=perCiv[c.id]||0;
+    const dead=!m.alive;
+    const tech=m.tech.toFixed(1);
+    const cw=m.wars||0;
+    cl.push(`<div class="civ ${dead?"dead":""} ${selCiv===c.id?"sel":""}" data-civ="${c.id}" style="--c:${c.color}">
+      <div class="top"><span class="dot"></span><span class="nm">${c.name}</span>
+        <span class="st">${dead?"已灭":"存活"}</span></div>
+      <div class="bar"><i style="width:${clamp(n/Math.max(1,c.peak)*100,2,100)}%"></i></div>
+      <div class="meta"><span>${n} 站 · T${tech}</span>
+        <span class="${cw>0?"war":""}">${cw>0?"⚔ "+cw:"和平"}</span></div>
+    </div>`);
+  }
+  $("civs").innerHTML=cl.join("");
+  $("civcount").textContent=`${alive} / ${meta.length}`;
+
+  // 编年史
+  renderChronicle();
+
+  // 时间
+  $("scrub").value=T;
+  if(focusStar>=0) renderInspector();
+}
+
+
+let chronicleAt=-1;
+function renderChronicle(){
+  if(chronicleAt===T) return;
+  chronicleAt=T;
+  const evs=sim.events.filter(e=>e.t<=T&&(selCiv<0||e.civ===selCiv||e.civ2===selCiv));
+  const list=evs.slice(-160).reverse();
+  const rows=list.map(e=>{
+    const cls={war:"war",battle:"war",contact:"contact",die:"die",era:"era"}[e.k]||"";
+    const major=(e.k==="war"||e.k==="die"||e.k==="contact"||e.k==="era")?"major":"";
+    const iv=e.iv?"iv":"";
+    return `<div class="ev ${cls} ${major} ${iv}" data-t="${e.t}" data-star="${e.star==null?"":e.star}">
+      <div class="h"><span class="y">${yearOf(e.t)}</span>
+      <div class="t">${e.txt}</div></div></div>`;
+  });
+  const hint=evs.length<5?`<div class="ev"><div class="t" style="color:#4d5c72;line-height:1.9">把时间轴往右拖，或者按 ▶。<br>拖拽旋转、滚轮推近、指哪看哪，点一下打开档案。<br>觉得转晕就切「俯视」。</div></div>`:"";
+  $("events").innerHTML=(rows.join("")||`<div class="ev"><div class="t" style="color:#4d5c72">还没有发生什么。</div></div>`)+hint;
+  $("evcount").textContent=`${evs.length} 条`;
+}
+
+$("events").addEventListener("click",e=>{
+  const el=e.target.closest(".ev"); if(!el) return;
+  const s=el.dataset.star;
+  if(s!==""&&s!=null) selectStar(parseInt(s,10));
+});
+
+$("civs").addEventListener("click",e=>{
+  const el=e.target.closest(".civ"); if(!el) return;
+  const id=parseInt(el.dataset.civ,10);
+  selCiv=selCiv===id?-1:id;
+  chronicleAt=-1; syncUI();
+});
+
+function renderInspector(){
+  const box=$("insp");
+  if(focusStar<0){box.classList.remove("on");return;}
+  box.classList.add("on");
+  const s=uni.stars[focusStar];
+  const own=sim.histOwner[T];
+  const c=own[focusStar]!==255?sim.civs[own[focusStar]]:null;
+  // 归属起始
+  let since=T;
+  while(since>0&&sim.histOwner[since-1][focusStar]===own[focusStar]) since--;
+  $("i-nm").textContent=s.zh||s.given||s.des;
+  $("i-des").textContent=s.zh?s.des:(s.given?"殖民后命名 · "+s.des:"未编目");
+  const kv=[
+    ["光谱",s.spec],
+    ["视星等",s.mag.toFixed(2)],
+    ["距日",s.r0.toFixed(1)+" ly"],
+    ["坐标",`${s.x.toFixed(1)}, ${s.y.toFixed(1)}, ${s.z.toFixed(1)}`],
+    ["宜居",`${Math.round(s.hab*100)}%`],
+    ["归属",c?`<span style="color:${c.color}">${c.name}</span>`:"无主"],
+  ];
+  if(c) kv.push(["据有",T-since>0?`星历 ${yearOf(since)}`:"今年"]);
+  kv.push(["航路",`${s.deg} 条`]);
+  if(c){
+    const h=hopsAt(c.id,T)[focusStar];
+    kv.push(["航线",h>=0?`${h} 站`:"已失联"]);
+  }
+  $("i-kv").innerHTML=kv.map(([k,v])=>`<span class="k">${k}</span><span class="v">${v}</span>`).join("");
+  const evs=sim.events.filter(e=>e.star===focusStar&&e.t<=T).slice(-8).reverse();
+  $("i-evs").innerHTML=evs.length
+    ? evs.map(e=>`<div><span style="color:#4d5c72">${yearOf(e.t)}</span> ${e.txt}</div>`).join("")
+    : `<div style="color:#4d5c72">没有记录。</div>`;
+  $("act-seed").disabled=!!c;
+  $("act-war").disabled=!c;
+}
+
+$("insp-close").onclick=()=>selectStar(-1);
+
+$("act-seed").onclick=()=>{
+  if(focusStar<0) return;
+  const used=sim.civs.map(c=>c.arch&&ARCH.indexOf(c.arch)).filter(x=>x>=0);
+  let arch=0; for(let k=0;k<ARCH.length;k++) if(!used.includes(k)){arch=k;break;}
+  interventions.push({t:Math.max(1,T),type:"seed",star:focusStar,arch});
+  rerun(true);
+};
+$("act-war").onclick=()=>{
+  if(focusStar<0) return;
+  interventions.push({t:Math.max(1,T),type:"war",star:focusStar});
+  rerun(true);
+};
+
+/* 控件 */
+function togglePlay(){
+  if(T>=N_TICKS){ T=0; }
+  playing=!playing; updatePlayBtn();
+}
+function updatePlayBtn(){ $("btn-play").textContent=playing?"❚❚":"▶"; }
+$("btn-play").onclick=togglePlay;
+$("btn-next").onclick=()=>setTick(T+1);
+$("btn-prev").onclick=()=>setTick(T-1);
+$("btn-start").onclick=()=>{playing=false;updatePlayBtn();setTick(0);};
+$("btn-end").onclick=()=>{playing=false;updatePlayBtn();setTick(N_TICKS);};
+$("scrub").oninput=e=>{playing=false;updatePlayBtn();setTick(parseInt(e.target.value,10));};
+$("spd").addEventListener("click",e=>{
+  const b=e.target.closest("button"); if(!b) return;
+  speed=parseFloat(b.dataset.s);
+  [...$("spd").children].forEach(x=>x.classList.toggle("on",x===b));
+});
+
+/* 图层开关 */
+const TG=[["civ","势力"],["lane","航线"],["ruler","标尺"],["label","标注"],["topo","俯视"],["spin","自转"]];
+$("toggles").innerHTML=TG.map(([k,t])=>`<button class="tg on" data-k="${k}">${t}</button>`).join("");
+$("toggles").addEventListener("click",e=>{
+  const b=e.target.closest(".tg"); if(!b) return;
+  const k=b.dataset.k; toggles[k]=!toggles[k];
+  b.classList.toggle("on",toggles[k]);
+  if(k==="topo") setView(toggles.topo);
+});
+
+/* ══════════════════════════════════════════════════════════════════
+   8. 启动
+   ══════════════════════════════════════════════════════════════════ */
+window.addEventListener("resize",()=>{resize();});
+resize();
+build();
+if(Q.get("act")){
+  setTimeout(()=>{
+    try{
+      const b=Q.get("act")==="war"?$("act-war"):$("act-seed");
+      b.click();
+      $("diag").textContent="ACT_OK t="+T+" events="+sim.events.length+" civs="+sim.civs.length;
+    }catch(err){ $("diag").textContent="ACT_FAIL "+err.message; }
+  },120);
+}
+if(Q.get("dist")){ cam.distT=cam.dist=clamp(parseFloat(Q.get("dist"))||173,26,600); }
+if(Q.get("topo")){ toggles.topo=true; setView(true); cam.pitch=cam.pitchT; }
+if(Q.get("hover")){
+  const xi=parseInt(Q.get("hover"),10);
+  if(xi>=0&&xi<uni.N){ hoverStar=xi; const pp=proj(uni.stars[xi].x,uni.stars[xi].y,uni.stars[xi].z);
+    if(pp) updateTip(pp.x,pp.y); }
+}
+if(Q.get("yaw")) cam.yaw=parseFloat(Q.get("yaw"))||0;
+if(Q.get("sel")!=null&&Q.get("sel")!==""){
+  const v=Q.get("sel");
+  const idx=/^\d+$/.test(v)?parseInt(v,10):uni.stars.findIndex(s=>s.zh===v||s.des===v);
+  if(idx>=0&&idx<uni.N) selectStar(idx);
+}
+if(!Q.get("selftest")) requestAnimationFrame(t=>{lastT=t;frame(t);});
+
+/* 自检 / 诊断：?selftest=1 */
+if(Q.get("selftest")){
+  const lines=[];
+  for(const sd of [3,7,11,19,23,42,88,101]){
+    const t0=performance.now();
+    const s=simulate(sd,5,[]);
+    const ms=(performance.now()-t0).toFixed(0);
+    let claimed=0; const own=s.histOwner[N_TICKS];
+    for(let i=0;i<own.length;i++) if(own[i]!==255) claimed++;
+    const alive=s.civs.filter(c=>c.alive);
+    const kinds={}; for(const e of s.events) kinds[e.k]=(kinds[e.k]||0)+1;
+    lines.push(`seed ${sd}: ${ms}ms stars=${s.uni.N} events=${s.events.length} claimed=${claimed} alive=${alive.length} `+
+      `dup=${new Set(s.civs.map(c=>c.name)).size===s.civs.length?0:1} civs=${s.civs.length} `+
+      `firstContact=${(s.events.find(e=>e.k==="contact")||{t:-1}).t} firstWar=${(s.events.find(e=>e.k==="war")||{t:-1}).t} `+
+      JSON.stringify(kinds));
+  }
+  $("diag").textContent=lines.join("\n");
+}
+window.__DBG={get sim(){return sim;},get T(){return T;}};
+})();
+</script>
+</body>
+</html>
