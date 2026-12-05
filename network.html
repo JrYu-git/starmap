@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>星图 · 推演台 v0.8.8</title>
-<!-- v0.8.8 · 2026-12-05 · 基线 archive/network-v0.8.7-2026-12-05.html -->
+<title>星图 · 推演台 v0.8.9</title>
+<!-- v0.8.9 · 2026-12-05 · 基线 archive/network-v0.8.8-2026-12-05.html -->
 <style>
   :root{
     --ink:#e6ecf6;
@@ -57,12 +57,14 @@
   #era b{color:#a9c6e8;font-weight:400}
 
   /* ---------- 势力 ---------- */
-  #legend{grid-area:2/1;align-self:start;display:flex;flex-direction:column;
-    max-height:100%;overflow:hidden;padding:12px 0 8px}
+  #legend{grid-area:2/1;align-self:stretch;display:flex;flex-direction:column;
+    max-height:100%;min-height:0;overflow:hidden;padding:12px 0 8px}
   .cap{font-size:9px;letter-spacing:.3em;color:var(--dim2);padding:0 14px 9px;
     display:flex;justify-content:space-between;align-items:center}
   .cap span:last-child{color:var(--dim2);letter-spacing:.1em}
-  #civs{overflow-y:auto;padding:0 6px 2px;scrollbar-width:thin;scrollbar-color:#243044 transparent}
+  #civs{flex:1;min-height:0;overflow-y:auto;padding:0 6px 2px;scrollbar-width:thin;scrollbar-color:#243044 transparent}
+  #pwrap{flex:none;border-top:1px solid var(--line);padding:7px 12px 4px}
+  #pchart{width:100%;height:70px;display:block}
   .civ{padding:7px 8px;border-left:1px solid transparent;cursor:pointer;transition:background .15s}
   .civ:hover{background:rgba(127,220,255,.05)}
   .civ.dim{opacity:.32}
@@ -283,6 +285,7 @@
   <div id="legend" class="panel">
     <div class="cap"><span>势力</span><span id="civcount"></span></div>
     <div id="civs"></div>
+    <div id="pwrap"><canvas id="pchart" width="460" height="140"></canvas></div>
     <div class="toggles" id="toggles"></div>
   </div>
 
@@ -1676,6 +1679,7 @@ function build(){
     const st=uni.stars[iv.star]; if(st) st.miracle=iv.kind;
   }
   renderMiraclePanel();
+  buildPowerChart();
   sim.scars=[];
   for(const e of sim.events){
     if(e.k!=="battle"||e.star==null) continue;
@@ -2487,6 +2491,50 @@ window.addEventListener("keydown",e=>{
 const $=id=>document.getElementById(id);
 let lastUI=-1;
 
+/* 实力曲线：整段历史的走势，一帧画好底图，之后只叠一个游标 */
+let pcurve=null, pmax=1, pbase=null;
+function buildPowerChart(){
+  const N=uni.N, S=sim.histOwner.length, K=sim.civs.length;
+  pcurve=[]; for(let c=0;c<K;c++) pcurve.push(new Float32Array(S));
+  pmax=1;
+  for(let k=0;k<S;k++){
+    const own=sim.histOwner[k], meta=sim.histMeta[k];
+    const cnt=new Array(K).fill(0);
+    for(let i=0;i<N;i++) if(own[i]!==255) cnt[own[i]]++;
+    for(let c=0;c<K;c++){
+      const m=meta[c]; if(!m) continue;
+      const pv=m.alive?cnt[c]*(0.72+m.tech*0.30):0;
+      pcurve[c][k]=pv;
+      if(pv>pmax) pmax=pv;
+    }
+  }
+  const cv=$("pchart"), W=cv.width, H=cv.height;
+  pbase=document.createElement("canvas"); pbase.width=W; pbase.height=H;
+  const bx=pbase.getContext("2d");
+  bx.clearRect(0,0,W,H);
+  for(let c=0;c<K;c++){
+    const cur=pcurve[c]; let started=false;
+    bx.beginPath();
+    for(let k=0;k<S;k++){
+      const x=k/(S-1)*W, y=H-4-cur[k]/pmax*(H-10);
+      if(!started){ bx.moveTo(x,y); started=true; } else bx.lineTo(x,y);
+    }
+    bx.strokeStyle=sim.civs[c].color; bx.globalAlpha=0.85; bx.lineWidth=1.6;
+    bx.stroke();
+  }
+  bx.globalAlpha=1;
+  drawPowerChart();
+}
+function drawPowerChart(){
+  const cv=$("pchart"); if(!cv||!pbase) return;
+  const ctx2=cv.getContext("2d"), W=cv.width, H=cv.height;
+  ctx2.clearRect(0,0,W,H);
+  ctx2.drawImage(pbase,0,0);
+  const x=T/N_TICKS*W;
+  ctx2.strokeStyle="rgba(255,255,255,.28)"; ctx2.lineWidth=1;
+  ctx2.beginPath(); ctx2.moveTo(x,0); ctx2.lineTo(x,H); ctx2.stroke();
+}
+
 function syncUI(){
   const yr=yearOf(T);
   $("year").textContent=yr;
@@ -2497,6 +2545,7 @@ function syncUI(){
   let alive=0; for(const m of meta) if(m.alive) alive++;
   const wars=sim.histWars[HI(T)]||0;
   $("era").innerHTML=`<b>${alive}</b> 个文明 · <b>${claimed}</b> 个殖民地 · <b>${wars}</b> 处战火`;
+  drawPowerChart();
 
   // 势力：按实力排序，一眼看出谁在上面
   const rows=[];
