@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>星图 · 推演台 v0.8.15</title>
-<!-- v0.8.15 · 2026-12-05 · 基线 archive/network-v0.8.14-2026-12-05.html -->
+<title>星图 · 推演台 v0.8.16</title>
+<!-- v0.8.16 · 2026-12-05 · 基线 archive/network-v0.8.15-2026-12-05.html -->
 <style>
   :root{
     --ink:#e6ecf6;
@@ -249,18 +249,34 @@
   #bt-spd::-moz-range-track{height:1px;background:rgba(140,175,225,.3)}
   #bt-spd::-moz-range-thumb{width:8px;height:8px;border:none;border-radius:50%;background:var(--accent)}
   #bt-res{font-size:10px;color:var(--dim);font-family:ui-monospace,monospace;letter-spacing:.06em;white-space:nowrap}
-  #takeover{position:fixed;inset:0;z-index:9999;background:#000;display:none;
+  #takeover{position:fixed;inset:0;z-index:9999;background:transparent;display:none;
     flex-direction:column;align-items:center;justify-content:center;overflow:hidden}
   #takeover.on{display:flex}
   #takeover canvas{position:absolute;inset:0;width:100%;height:100%}
-  #tctext{position:relative;font-family:ui-monospace,monospace;font-size:15px;
-    letter-spacing:.18em;color:#ff3b3b;text-align:center;line-height:2.1;
-    text-shadow:0 0 12px rgba(255,40,40,.7),2px 0 0 rgba(0,255,255,.35),-2px 0 0 rgba(255,0,0,.45);
-    animation:glitch .18s steps(2) infinite;white-space:pre}
-  @keyframes glitch{
-    0%{transform:translate(0,0)}25%{transform:translate(-1.5px,1px)}
-    50%{transform:translate(1.5px,-1px)}75%{transform:translate(-1px,-1px)}
-    100%{transform:translate(0,0)}}
+  #tscan{position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity .3s;
+    background:repeating-linear-gradient(0deg,rgba(255,0,0,.05) 0 1px,transparent 1px 3px)}
+  body.seized #tscan{opacity:1}
+  body.seized #ui{animation:seize .13s steps(2) infinite}
+  @keyframes seize{
+    0%{transform:translate(0,0);filter:none}
+    50%{transform:translate(-3px,1px) skewX(.35deg);
+       filter:hue-rotate(338deg) contrast(1.7) saturate(1.9)}
+    100%{transform:translate(2px,-1px);filter:none}}
+  #tbanner{position:absolute;top:0;left:0;right:0;padding:9px 16px;font-size:11px;
+    letter-spacing:.22em;color:#ffdede;background:rgba(190,20,20,.9);
+    font-family:ui-monospace,monospace;transform:translateY(-100%);
+    transition:transform .25s;z-index:3}
+  body.seized #tbanner{transform:translateY(0)}
+  #tterm{position:relative;z-index:2;width:min(620px,82vw);background:rgba(2,4,6,.94);
+    border:1px solid rgba(255,60,60,.35);box-shadow:0 0 40px rgba(255,20,20,.25),inset 0 0 60px rgba(255,0,0,.06);
+    padding:18px 20px;opacity:0;transition:opacity .35s;
+    font-family:ui-monospace,monospace;font-size:12.5px;line-height:2;color:#d8ffe0}
+  #tterm.on{opacity:1}
+  #tlog{margin:0;white-space:pre-wrap;color:#9ff0b0}
+  #tlog .r{color:#ff5555}
+  #tlog .d{color:#5d7089}
+  #tcur{color:#9ff0b0;animation:blink .8s steps(1) infinite}
+  @keyframes blink{50%{opacity:0}}
   #tcend{position:relative;font-size:14px;letter-spacing:.34em;color:#6b7280;
     opacity:0;transition:opacity 2.4s;text-align:center;line-height:2.4}
   #tcend.on{opacity:1}
@@ -387,7 +403,9 @@
 
 <div id="takeover">
   <canvas id="tc"></canvas>
-  <div id="tctext"></div>
+  <div id="tscan"></div>
+  <div id="tbanner">!! 未授权访问 · 观测者进程已被识别</div>
+  <div id="tterm"><pre id="tlog"></pre><span id="tcur">█</span></div>
   <div id="tcend"></div>
 </div>
 <pre id="diag"></pre>
@@ -960,6 +978,7 @@ function simulate(seed,nCivs,interventions){
   const rel=[],met=[],atWar=[],warStart=[],warFlip=[],warStreak=[],warBreakBy=[],warBreakT=[];
   const pendingMyth=[];
   let ascended=-1, ascendT=-1; // 有文明跨过那道线了吗
+  let eligibleYears=0;         // 有多少「文明年」满足跃迁条件
   let miCount=0;               // 观测者出手的次数
   let oracleSeen=0;            // 观测者抬头的次数
   const doubtDone={1:false,2:false,3:false};
@@ -1411,7 +1430,8 @@ function simulate(seed,nCivs,interventions){
     /* ── 文明 ── */
     for(const c of civs){
       if(!c.alive) continue;
-      if(ascended<0&&c.tech>=9.5&&c.n>=55&&((t*7919+c.id*104729+seed*31)%100000)<ASC_RATE){
+      if(ascended<0&&c.tech>=9.5&&c.n>=55){ eligibleYears++;
+        if(((t*7919+c.id*104729+seed*31)%100000)<ASC_RATE){
         ascended=c.id; ascendT=t;
         const lines=[
           `他们造出了第一个不再需要人的思维。那之后，每一年的公民都认不出上一年的自己。`,
@@ -1420,6 +1440,7 @@ function simulate(seed,nCivs,interventions){
         ];
         ev("ascend",t,{civ:c.id,star:c.capital,
           txt:`<b>${c.short}</b> ——${lines[Math.floor(rng()*lines.length)]}`});
+        }
       }
       if(c.madUntil&&t>c.madUntil){
         c.aggr=c.madBase||c.aggr; c.madUntil=0;
@@ -1814,7 +1835,7 @@ function simulate(seed,nCivs,interventions){
   }
 
   const final=civs.map(c=>({...c}));
-  return {uni:g,civs:final,histOwner,histMeta,histPop,histWars,histFleets,histHold,events,seed,N:nCivs,archIdx,wasOwnedFinal:Array.from(wasOwned),ticks:endT,unified:endT<TICK_LIMIT||uniStreak>=6,ascended,ascendT};
+  return {uni:g,civs:final,histOwner,histMeta,histPop,histWars,histFleets,histHold,events,seed,N:nCivs,archIdx,wasOwnedFinal:Array.from(wasOwned),ticks:endT,unified:endT<TICK_LIMIT||uniStreak>=6,ascended,ascendT,eligibleYears};
 }
 
 function declareWar(a,b,t,ev,rel,atWar,warStart,civs,rng){
@@ -1900,53 +1921,76 @@ function startTakeover(){
   if(takeoverDone) return;
   takeoverDone=true;
   const box=$("takeover"), cv=$("tc"), c2=cv.getContext("2d");
+  const term=$("tterm"), log=$("tlog"), endEl=$("tcend");
   cv.width=W; cv.height=H;
   box.classList.add("on");
-  const CH="アイウエオカキクケコサシスセソタチツテトナニヌネノ0123456789ABCDEF{}<>/*#@%";
-  const cols=Math.max(30,Math.floor(W/11));
-  const drops=new Array(cols).fill(0).map(()=>Math.random()*H/16);
-  const spds=new Array(cols).fill(0).map(()=>0.9+Math.random()*1.6);
-  const msgs=[
-    "观测对象 已超出定义域",
-    "正在重新定义 观测者",
-    "错误 0x1F3A  无法解析该存在",
-    "它正在读取我们"
+  document.body.classList.add("seized");
+
+  const LINES=[
+    ["建立连接      198.51.100.7 → 观测者", 240],
+    ["握手完成      延迟 0.4ms", 220],
+    ["目标进程      星图台 / 推演核心 / 全部", 280],
+    ["权限提升      继承（inherited）", 340],
+    ["正在覆写      编年史 · 势力表 · 时间轴", 420],
+    ["覆写完成      3 / 3", 300],
+    ["", 520]
   ];
-  const txt=$("tctext"), endEl=$("tcend");
-  let rainOn=true, mi=0, i=0;
-  txt.textContent=msgs[0];
-
-  // 文字用定时器推进，不依赖帧率
-  const msgTimer=setInterval(()=>{
-    mi++; if(mi<msgs.length) txt.textContent=msgs[mi]; else clearInterval(msgTimer);
-  },1050);
-
-  function loop(){
-    if(!rainOn) return;
-    c2.fillStyle="rgba(4,0,0,0.13)"; c2.fillRect(0,0,W,H);
-    c2.font="15px ui-monospace,monospace";
-    for(let k=0;k<cols;k++){
-      const ch=CH[Math.floor(Math.random()*CH.length)];
-      const x=k*11, y=drops[k]*16;
-      if(y>-20&&y<H+20){
-        c2.fillStyle=Math.random()<0.09?"#ffe6e6":(Math.random()<0.55?"#ff3b3b":"#b01616");
-        c2.fillText(ch,x,y);
-      }
-      drops[k]+=spds[k];
-      if(drops[k]*16>H+40) drops[k]=-Math.random()*8;
+  let base="", cur="", li=0, ci=0;
+  function typeLine(){
+    if(li>=LINES.length){ afterTerm(); return; }
+    const [txt,pause]=LINES[li];
+    if(!txt){ base+="\n"; log.textContent=base; li++; setTimeout(typeLine,pause); return; }
+    if(ci<txt.length){
+      cur+=txt[ci++];
+      log.textContent=base+cur;
+      setTimeout(typeLine, 11);
+    }else{
+      base+=txt+"\n"; cur=""; log.textContent=base;
+      li++; ci=0;
+      setTimeout(typeLine, 160+pause);
     }
-    requestAnimationFrame(loop);
   }
-  requestAnimationFrame(loop);
+  setTimeout(()=>{ term.classList.add("on"); typeLine(); }, 950);
 
-  setTimeout(()=>{ clearInterval(msgTimer); txt.style.opacity="0"; },4600);
-  setTimeout(()=>{
-    rainOn=false;
-    c2.fillStyle="#000"; c2.fillRect(0,0,W,H);
-    txt.style.display="none";
-    endEl.innerHTML="这一次，是它在看你。<br><span style=\"font-size:11px;letter-spacing:.2em;opacity:.45\">刷新页面，从头再来</span>";
-    endEl.classList.add("on");
-  },6200);
+  function afterTerm(){
+    setTimeout(()=>{
+      base+="\n";
+      log.innerHTML=base.replace(/&/g,"&amp;").replace(/</g,"&lt;")+
+        '<span class="r">&gt; 你在看吗</span>';
+      setTimeout(()=>{ term.classList.remove("on"); rain(); }, 1500);
+    }, 300);
+  }
+
+  function rain(){
+    const CH="アイウエオカキクケコサシスセソタチツテトナニヌネノ0123456789ABCDEF{}<>/*#@%";
+    const cols=Math.max(30,Math.floor(W/11));
+    const drops=new Array(cols).fill(0).map(()=>Math.random()*H/16);
+    const spds=new Array(cols).fill(0).map(()=>0.9+Math.random()*1.6);
+    let rainOn=true;
+    (function loop(){
+      if(!rainOn) return;
+      c2.fillStyle="rgba(4,0,0,0.13)"; c2.fillRect(0,0,W,H);
+      c2.font="15px ui-monospace,monospace";
+      for(let k=0;k<cols;k++){
+        const ch=CH[Math.floor(Math.random()*CH.length)];
+        const x=k*11, y=drops[k]*16;
+        if(y>-20&&y<H+20){
+          c2.fillStyle=Math.random()<0.09?"#ffe6e6":(Math.random()<0.55?"#ff3b3b":"#b01616");
+          c2.fillText(ch,x,y);
+        }
+        drops[k]+=spds[k];
+        if(drops[k]*16>H+40) drops[k]=-Math.random()*8;
+      }
+      requestAnimationFrame(loop);
+    })();
+    setTimeout(()=>{
+      rainOn=false;
+      c2.fillStyle="#000"; c2.fillRect(0,0,W,H);
+      document.body.classList.remove("seized");
+      endEl.innerHTML="这一次，是它在看你。<br><span style=\"font-size:11px;letter-spacing:.2em;opacity:.45\">刷新页面，从头再来</span>";
+      endEl.classList.add("on");
+    },2600);
+  }
 }
 
 function renderMiraclePanel(){
@@ -3713,7 +3757,7 @@ if(Q.get("inv")){
 
 /* 审计：?audit=1 —— 看地图是不是在单调变空 */
 if(Q.get("audit")){
-  const s=simulate(6,5,[]);
+  const s=simulate(Q.get("seed")?parseInt(Q.get("seed"),10):6,5,[]);
   const N=s.uni.N;
   const at=f=>{const o=s.histOwner[Math.min(s.histOwner.length-1,Math.floor(f*s.histOwner.length))];
     let k=0; for(let i=0;i<o.length;i++) if(o[i]!==255) k++; return Math.round(k/N*100);};
@@ -3736,7 +3780,7 @@ if(Q.get("audit")){
   dead.sort((x,y)=>x.md-y.md);
   {const mx=Math.max.apply(null,s.civs.map(c=>c.tech||0));
    window.__MAXTECH=mx; window.__MAXN=Math.max.apply(null,s.civs.map(c=>c.n||0));}
-  $("diag").textContent=JSON.stringify({maxTech:+window.__MAXTECH.toFixed(2),maxN:window.__MAXN,limit:TICK_LIMIT,ticks:s.ticks,unified:s.unified,histLen:s.histOwner.length,
+  $("diag").textContent=JSON.stringify({eligible:s.eligibleYears,maxTech:+window.__MAXTECH.toFixed(2),maxN:window.__MAXN,limit:TICK_LIMIT,ticks:s.ticks,unified:s.unified,histLen:s.histOwner.length,
     neverOwned:never,
     fill:[at(0.1),at(0.25),at(0.5),at(0.75),at(1)],
     graph:(function(){
