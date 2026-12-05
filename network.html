@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>星图 · 推演台 v0.8.13</title>
-<!-- v0.8.13 · 2026-12-05 · 基线 archive/network-v0.8.12-2026-12-05.html -->
+<title>星图 · 推演台 v0.8.14</title>
+<!-- v0.8.14 · 2026-12-05 · 基线 archive/network-v0.8.13-2026-12-05.html -->
 <style>
   :root{
     --ink:#e6ecf6;
@@ -65,6 +65,10 @@
   #civs{flex:1;min-height:0;overflow-y:auto;padding:0 6px 2px;scrollbar-width:thin;scrollbar-color:#243044 transparent}
   #pwrap{flex:none;border-top:1px solid var(--line);padding:7px 12px 4px}
   #pchart{width:100%;height:70px;display:block}
+  #phint{font-size:9px;letter-spacing:.14em;color:#3d4a5e;padding-top:4px;text-align:right}
+  #phint b{color:#6b5f3a;font-weight:400}
+  body.oracle #phint{color:#c9a34a}
+  body.oracle #phint b{color:#ffd76b}
   .civ{padding:7px 8px;border-left:1px solid transparent;cursor:pointer;transition:background .15s}
   .civ:hover{background:rgba(127,220,255,.05)}
   .civ.dim{opacity:.32}
@@ -102,6 +106,7 @@
   #mipanel{position:fixed;left:284px;bottom:84px;width:238px;max-height:200px;
     display:none;flex-direction:column;z-index:20}
   #mipanel.on{display:flex}
+  body.oracle #pchart{filter:drop-shadow(0 0 6px rgba(255,215,107,.22))}
   #mipanel #milist{overflow-y:auto;padding:2px 8px 8px;scrollbar-width:thin}
   #micmp{margin:2px 9px 6px;padding:4px 0;font-size:9.5px;letter-spacing:.08em;
     color:#8d7d4a;border:1px solid rgba(255,215,107,.16);border-radius:3px;
@@ -285,7 +290,8 @@
   <div id="legend" class="panel">
     <div class="cap"><span>势力</span><span id="civcount"></span></div>
     <div id="civs"></div>
-    <div id="pwrap"><canvas id="pchart" width="460" height="140"></canvas></div>
+    <div id="pwrap"><canvas id="pchart" width="460" height="140"></canvas>
+    <div id="phint">按住 <b>Shift</b> 看未来</div></div>
     <div class="toggles" id="toggles"></div>
   </div>
 
@@ -932,6 +938,8 @@ function simulate(seed,nCivs,interventions){
   const rel=[],met=[],atWar=[],warStart=[],warFlip=[],warStreak=[],warBreakBy=[],warBreakT=[];
   const pendingMyth=[];
   let miCount=0;               // 观测者出手的次数
+  let oracleSeen=0;            // 观测者抬头的次数
+  const doubtDone={1:false,2:false,3:false};
   const pendingDoubt=[];
   for(let i=0;i<MAXCIV;i++){
     rel.push(new Float32Array(MAXCIV).fill(0.5));
@@ -1010,6 +1018,21 @@ function simulate(seed,nCivs,interventions){
     hold[node*8+cand]=atk.id;
     setOwner(node);
     return {planet:cand,flipped:before!==owner[node]&&owner[node]===atk.id};
+  }
+
+  /* 怀疑由「出手」和「抬头」共同累积：看未来一次，等于两次天意 */
+  function checkDoubt(t,victim){
+    const score=miCount+oracleSeen*2;
+    const stage=score>=8?3:(score>=5?2:(score>=3?1:0));
+    if(stage>0&&!doubtDone[stage]){
+      doubtDone[stage]=true;
+      let who=victim;
+      if(who==null||who<0){
+        const al=civs.filter(c=>c.alive);
+        if(al.length) who=al[Math.floor(rng()*al.length)].id;
+      }
+      if(who>=0) pendingDoubt.push({at:t+8+Math.floor(rng()*16),stage,civ:who});
+    }
   }
 
   /* 造一个新势力：分离出来的、或者造反起家的 */
@@ -1241,11 +1264,7 @@ function simulate(seed,nCivs,interventions){
         }
         if(victim>=0) pendingMyth.push({at:t+45+Math.floor(rng()*35),civ:victim,star:si,kind:iv.kind});
         miCount++;
-        if(miCount===3||miCount===5||miCount===8){
-          let who=victim;
-          if(who<0){ const al=civs.filter(c=>c.alive); if(al.length) who=al[Math.floor(rng()*al.length)].id; }
-          if(who>=0) pendingDoubt.push({at:t+8+Math.floor(rng()*16),stage:miCount===3?1:(miCount===5?2:3),civ:who});
-        }
+        checkDoubt(t,victim);
         if(iv.kind==="rock"&&!st.dead){
           let bi=-1,bh=-1;
           for(let j=0;j<st.planets.length;j++) if(st.planets[j].hab>bh){bh=st.planets[j].hab;bi=j;}
@@ -1260,6 +1279,18 @@ function simulate(seed,nCivs,interventions){
             ev("rock",t,{star:si,txt:`一颗小行星落在 <b>${nameOf(si)}</b>：${pn} 被打成焦土。`});
           }
         }
+      }
+      if(iv.type==="oracle"){
+        ivTick=t;
+        oracleSeen++;
+        const lines=[
+          "档案馆在这一年少了一页。不是腐烂，是被人整齐地撕走的。",
+          "有三个互不相干的文明，在同一年记录到同一片天区的光晚了半秒。没有人能解释。",
+          "一位不值一提的抄写员在页边写道：我看过后面的部分。他当晚就失踪了。",
+          "天文台报告：有人在宇宙之外，把视线投进来过了。报告被归为噪声。"
+        ];
+        ev("oracle",t,{txt:lines[Math.floor(rng()*lines.length)]});
+        checkDoubt(t,-1);
       }
       if(iv.type==="war"&&taken(iv.star)){
         const a=owner[iv.star];
@@ -1802,6 +1833,7 @@ function build(){
     sim.scars.push({node:e.star,t:e.t,civ:e.civ});
   }
   T=Math.min(T,N_TICKS);
+  chronicleAt=-1;                 // 重建之后编年史必须重画
   buildSprites();
   setTick(T,true);
 }
@@ -2609,6 +2641,7 @@ let lastUI=-1;
 
 /* 实力曲线：整段历史的走势，一帧画好底图，之后只叠一个游标 */
 let pcurve=null, pmax=1, pbase=null;
+let oracleOpen=false, oracleStart=0, oracleHold=0;
 function buildPowerChart(){
   const N=uni.N, S=sim.histOwner.length, K=sim.civs.length;
   pcurve=[]; for(let c=0;c<K;c++) pcurve.push(new Float32Array(S));
@@ -2646,9 +2679,23 @@ function drawPowerChart(){
   const ctx2=cv.getContext("2d"), W=cv.width, H=cv.height;
   ctx2.clearRect(0,0,W,H);
   const x=T/N_TICKS*W;
-  // 只画到「现在」为止——未来还没发生
-  if(x>=1) ctx2.drawImage(pbase,0,0,Math.max(1,x),H,0,0,Math.max(1,x),H);
-  ctx2.strokeStyle="rgba(255,255,255,.28)"; ctx2.lineWidth=1;
+  if(oracleOpen){
+    ctx2.globalAlpha=0.92;
+    ctx2.drawImage(pbase,0,0);
+    ctx2.globalAlpha=1;
+    ctx2.fillStyle="rgba(255,215,107,.055)";
+    ctx2.fillRect(x,0,W-x,H);
+    ctx2.font="18px ui-monospace,monospace";
+    ctx2.fillStyle="rgba(255,215,107,.55)";
+    ctx2.textAlign="right";
+    ctx2.fillText("预言",W-10,26);
+    ctx2.textAlign="left";
+  }else if(x>=1){
+    // 只画到「现在」为止——未来还没发生
+    ctx2.drawImage(pbase,0,0,Math.max(1,x),H,0,0,Math.max(1,x),H);
+  }
+  ctx2.strokeStyle=oracleOpen?"rgba(255,215,107,.55)":"rgba(255,255,255,.28)";
+  ctx2.lineWidth=1;
   ctx2.beginPath(); ctx2.moveTo(x,0); ctx2.lineTo(x,H); ctx2.stroke();
   if(x<3){
     ctx2.fillStyle="rgba(93,112,137,.55)";
@@ -2891,6 +2938,26 @@ const miracleOf=kind=>{
   applyIntervention({type:"miracle",kind,star:focusStar});
 };
 $("micmp").onclick=toggleCmp;
+
+/* 预言：按住 Shift 能看到全部未来，但世界会知道你抬过头 */
+function setOracle(on){
+  if(on===oracleOpen) return;
+  if(battle) return;              // 战场里不抬头
+  oracleOpen=on;
+  document.body.classList.toggle("oracle",on);
+  if(on){ oracleStart=performance.now(); }
+  else{
+    const held=(performance.now()-oracleStart)/1000;
+    if(held>0.7){
+      interventions.push({t:Math.max(1,T),type:"oracle"});
+      build(); T=Math.min(T,N_TICKS); setTick(T,true);
+    }
+  }
+  drawPowerChart();
+}
+window.addEventListener("keydown",e=>{ if(e.key==="Shift") setOracle(true); });
+window.addEventListener("keyup",e=>{ if(e.key==="Shift") setOracle(false); });
+window.addEventListener("blur",()=>setOracle(false));
 $("mi-nova").onclick=()=>miracleOf("nova");
 $("mi-rock").onclick=()=>miracleOf("rock");
 $("mi-plague").onclick=()=>miracleOf("plague");
@@ -3460,6 +3527,14 @@ if(Q.get("probe")){
       alive:sim.civs.filter(c=>c.alive).length, unifyEv:sim.events.filter(e=>e.k==="unify").length,
       lastT:sim.events.length?sim.events[sim.events.length-1].t:0});
   },300);
+}
+if(Q.get("peek")){
+  setTimeout(()=>{
+    const n=Math.max(1,parseInt(Q.get("peek"),10)||1);
+    for(let i=0;i<n;i++) interventions.push({t:Math.max(1,T),type:"oracle"});
+    build(); T=Math.min(T,N_TICKS); setTick(T,true);
+    $("diag").textContent="PEEK "+n+" oracle="+sim.events.filter(e=>e.k==="oracle").length+" doubt="+sim.events.filter(e=>e.k==="doubt").length;
+  },250);
 }
 if(Q.get("mi")){
   setTimeout(()=>{
