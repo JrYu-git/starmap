@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>星图 · 推演台 v0.8.15-7</title>
-<!-- v0.8.15-7 · 2026-12-06 · 基线 archive/network-v0.8.15-6-2026-12-06.html -->
+<title>星图 · 推演台 v0.8.15-8</title>
+<!-- v0.8.15-8 · 2026-12-06 · 基线 archive/network-v0.8.15-7-2026-12-06.html -->
 <style>
   :root{
     --ink:#e6ecf6;
@@ -2025,8 +2025,8 @@ function startTakeover(){
   let fragIdx=0;
   const nextFrag=()=>{
     const f=FRAG[fragIdx%FRAG.length];
-    fragIdx+=1+Math.floor(Math.random()*3);
-    return Math.random()<0.4?corrupt(f,0.35):f;
+    fragIdx++;                       // 顺序循环：同一句话会一遍遍回来
+    return Math.random()<0.35?corrupt(f,0.3):f;
   };
 
   const banner=$("tbanner");
@@ -2058,10 +2058,7 @@ function startTakeover(){
       const k=1+Math.floor(Math.random()*4);          // 一次 1–4 行
       for(let b=0;b<k;b++){
         step++;
-        const msgEvery=6+Math.floor(Math.random()*8);
-        if(step%msgEvery===0){
-          push(nextFrag(), Math.random()<0.5?"msg":"msg bad");
-        }else{
+        {
           const cls=[];
           if(Math.random()<0.55) cls.push(CLS[Math.floor(Math.random()*CLS.length)]);
           if(Math.random()<0.06) cls.push("big");
@@ -2073,6 +2070,18 @@ function startTakeover(){
       setTimeout(burst, 90+Math.random()*300);         // 时快时慢，整体放慢
     }
     setTimeout(burst, 60);
+
+    /* 红字走固定节拍，位置也对齐——你开始能预感到它 */
+    const beat=setInterval(()=>{
+      if(!alive) return;
+      const d=document.createElement("div");
+      d.className=Math.random()<0.35?"msg bad":"msg";
+      d.style.paddingLeft="26px";
+      d.textContent=nextFrag();
+      log.appendChild(d);
+      if(log.children.length>200) log.removeChild(log.firstChild);
+      log.scrollTop=log.scrollHeight;
+    },1150);
 
     const glitch=setInterval(()=>{
       if(!alive||log.children.length<8) return;
@@ -2087,7 +2096,7 @@ function startTakeover(){
     },200);
 
     setTimeout(()=>{
-      clearInterval(glitch); clearInterval(bannerTimer); alive=false;
+      clearInterval(glitch); clearInterval(bannerTimer); clearInterval(beat); alive=false;
       let k=0;
       const flood=setInterval(()=>{
         if(Math.random()<0.55) push(nextFrag(), Math.random()<0.55?"msg":"msg bad");
