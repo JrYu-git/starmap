@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>星图 · 推演台 v0.8.6</title>
-<!-- v0.8.6 · 2026-12-05 · 基线 archive/network-v0.8.5-2026-12-05.html -->
+<title>星图 · 推演台 v0.8.7</title>
+<!-- v0.8.7 · 2026-12-05 · 基线 archive/network-v0.8.6-2026-12-05.html -->
 <style>
   :root{
     --ink:#e6ecf6;
@@ -200,6 +200,8 @@
   .acts.miracle{margin-top:4px}
   .acts.miracle button{color:#b98a8a;border-color:rgba(200,110,110,.16)}
   .acts.miracle button:hover:not(:disabled){color:#ffd6d6;border-color:rgba(255,120,120,.45);background:rgba(255,90,90,.07)}
+  .acts.gift button{color:#b9c48a;border-color:rgba(190,210,120,.16)}
+  .acts.gift button:hover:not(:disabled){color:#eaffc4;border-color:rgba(200,230,120,.45);background:rgba(180,220,90,.07)}
   .close{position:absolute;top:8px;right:10px;color:var(--dim2);cursor:pointer;font-size:12px}
   .close:hover{color:var(--ink)}
 
@@ -329,6 +331,10 @@
     <div class="acts miracle">
       <button id="mi-dark">◐ 恒星熄灭</button>
       <button id="mi-madness">☩ 集体疯狂</button>
+    </div>
+    <div class="acts miracle gift">
+      <button id="mi-bless">✦ 天启</button>
+      <button id="mi-bounty">❋ 丰饶</button>
     </div>
   </div>
 </div>
@@ -988,6 +994,14 @@ function simulate(seed,nCivs,interventions){
         ? [`<b>${c.short}</b> 的地表站记录了「持续五十年的照度衰减」。最后一行没有写完。`]
         : [`「第一颗星是被吃掉的。」他们的祭司这样说，没有人敢问被谁吃。`,
            `<b>${c.short}</b> 的人不再看天。天是债主。`],
+      bless:rational
+        ? [`<b>${c.short}</b> 的学术档案里，有一整年的记录是空白的。之后他们什么都会了。`]
+        : [`他们说，那一年神碰了一下他们的脑子。`,
+           `<b>${c.short}</b> 的老人管那一代人叫「忽然会的」。`],
+      bounty:rational
+        ? [`<b>${c.short}</b> 的农业年鉴里，那一年被标注为「异常丰产」，原因一栏空着。`]
+        : [`他们说那年的雨是甜的。`,
+           `<b>${c.short}</b> 的孩子至今相信，土地是会被哄的。`],
       madness:rational
         ? [`<b>${c.short}</b> 的社会档案写着「集体决策异常，持续二十年」，然后是一整页涂黑。`]
         : [`「那年全城都在喊同一个名字。」`,
@@ -1099,6 +1113,26 @@ function simulate(seed,nCivs,interventions){
             ev("techfail",t,{civ:cv.id,star:si,
               txt:`<b>${cv.short}</b> 的工艺断了根：他们造不出先辈造过的东西了。科技 ${before.toFixed(1)} → ${cv.tech.toFixed(1)}。`});
           }
+        }
+        if(iv.kind==="bless"&&owner[si]!==255){
+          const cv=civs[owner[si]];
+          if(cv&&cv.alive){
+            const before=cv.tech;
+            cv.tech=Math.min(14,cv.tech+2);
+            ivTick=t;
+            ev("bless",t,{civ:cv.id,star:si,
+              txt:`<b>${cv.short}</b> 的学者在一夜之间想通了过去三百年没想通的东西。科技 ${before.toFixed(1)} → ${cv.tech.toFixed(1)}。`});
+          }
+        }
+        if(iv.kind==="bounty"&&!st.dead){
+          for(const q of st.planets) q.hab=Math.min(1,q.hab*1.7+0.05);
+          st.value=st.planets.reduce((acc,q)=>acc+(q.hab>0.22?q.hab:0)+0.22*q.res,0);
+          st.hab=clamp(st.value/2.8,0.06,1);
+          let bi2=0; for(let j=1;j<st.planets.length;j++) if(st.planets[j].hab>st.planets[bi2].hab) bi2=j;
+          st.site=bi2; st.siteName=st.planets[bi2].name||ROMAN[bi2];
+          ivTick=t;
+          ev("bounty",t,{star:si,
+            txt:`<b>${nameOf(si)}</b> 的土壤忽然变得肯长东西了。那几颗行星被重新丈量了一遍。`});
         }
         if(iv.kind==="dark"&&!st.dead&&!st.dying){
           st.dying=true; st.dyingAt=t;
@@ -1645,7 +1679,7 @@ function build(){
   buildSprites();
   setTick(T,true);
 }
-const MI_NAME={nova:"超新星",rock:"小行星",plague:"大瘟疫",techfail:"技术失效",dark:"恒星熄灭",madness:"集体疯狂"};
+const MI_NAME={nova:"超新星",rock:"小行星",plague:"大瘟疫",techfail:"技术失效",dark:"恒星熄灭",madness:"集体疯狂",bless:"天启",bounty:"丰饶"};
 
 let baseSim=null, baseKey="", cmpOn=false;
 function statsAt(simObj,t){
@@ -2635,6 +2669,8 @@ function renderInspector(){
   $("mi-techfail").disabled=deadStar||!c;
   $("mi-dark").disabled=deadStar||!!(sim.uni.stars[focusStar]&&sim.uni.stars[focusStar].dying);
   $("mi-madness").disabled=deadStar||!c;
+  $("mi-bless").disabled=deadStar||!c;
+  $("mi-bounty").disabled=deadStar;
 }
 
 $("insp-close").onclick=()=>selectStar(-1);
@@ -2669,6 +2705,8 @@ $("mi-plague").onclick=()=>miracleOf("plague");
 $("mi-techfail").onclick=()=>miracleOf("techfail");
 $("mi-dark").onclick=()=>miracleOf("dark");
 $("mi-madness").onclick=()=>miracleOf("madness");
+$("mi-bless").onclick=()=>miracleOf("bless");
+$("mi-bounty").onclick=()=>miracleOf("bounty");
 
 /* 控件 */
 function togglePlay(){
