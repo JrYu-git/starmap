@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>星图 · 推演台 v0.7.2</title>
-<!-- v0.7.2 · 2026-12-05 · 基线 archive/network-v0.7.1-2026-12-05.html -->
+<title>星图 · 推演台 v0.7.3</title>
+<!-- v0.7.3 · 2026-12-05 · 基线 archive/network-v0.7.2-2026-12-05.html -->
 <style>
   :root{
     --ink:#e6ecf6;
@@ -136,6 +136,10 @@
   .ev.era{border-left-color:rgba(127,220,255,.22);background:rgba(127,220,255,.035);margin:5px 0}
   .ev.era .y{color:#5d7fa8}
   .ev.era .t{color:#cfe0f4;font-size:11px}
+  .ev.r1{padding-top:9px;padding-bottom:10px}
+  .ev.r1 .t{font-size:12px;line-height:1.75}
+  .ev .sub{display:block;margin-top:4px;font-size:10px;color:#5d7089;
+    font-family:ui-monospace,monospace;letter-spacing:.03em}
   .ev.iv{border-left-color:rgba(255,214,107,.55);background:rgba(255,214,107,.05)}
   .ev.iv .y::before{content:"◆ ";color:#ffd76b}
 
@@ -2092,22 +2096,79 @@ function syncUI(){
 
 
 let chronicleAt=-1;
+function mergeEvents(evs){
+  const out=[]; let buf=null;
+  for(const e of evs){
+    const small=(e.k==="col"||e.k==="abandon"||e.k==="flavor");
+    if(small){
+      if(buf&&buf.k===e.k&&buf.civ===e.civ&&e.t-buf.tLast<=45){
+        buf.items.push(e); buf.tLast=e.t; buf.ids.push(e);
+      }else{
+        buf={k:e.k,civ:e.civ,t:e.t,tLast:e.t,items:[e],ids:[e],merged:true};
+        out.push(buf);
+      }
+    }else{
+      buf=null; out.push(e);
+    }
+  }
+  return out;
+}
+
+function rankOf(e){
+  if(["war","die","dissolve","collapse","hq","break","contact","era","peace"].includes(e.k)) return 1;
+  if(["battle","cut","secede"].includes(e.k)) return 2;
+  return 3;
+}
+
+function detailOf(e){
+  const c=sim.civs[e.civ];
+  if(!c) return "";
+  const m=sim.histMeta[HI(e.t)]&&sim.histMeta[HI(e.t)][c.id];
+  if(e.k==="die"||e.k==="dissolve"){
+    const age=Math.max(0,yearOf(e.t)-(c.founded?yearOf(c.founded):Y0));
+    return `存续约 ${age} 年，曾经有过 ${c.peak} 处据点。`;
+  }
+  if(e.k==="hq"&&m) return `此刻还剩 ${m.n} 处据点。`;
+  if(e.k==="war"&&m){
+    const o=sim.histMeta[HI(e.t)]&&sim.histMeta[HI(e.t)][e.civ2];
+    if(o) return `开战时 ${m.n} : ${o.n}。`;
+  }
+  if(e.k==="break"&&m) return `守方此刻 ${m.n} 处，攻方 ${e.civ2>=0&&sim.histMeta[HI(e.t)][e.civ2]?sim.histMeta[HI(e.t)][e.civ2].n:0} 处。`;
+  return "";
+}
+
 function renderChronicle(){
   if(chronicleAt===T) return;
   chronicleAt=T;
   const evs=sim.events.filter(e=>e.t<=T&&(selCiv<0||e.civ===selCiv||e.civ2===selCiv));
-  const list=evs.slice(-160).reverse();
+  const shown=mergeEvents(evs.slice(-260));
+  const list=shown.slice(-140).reverse();
   const rows=list.map(e=>{
-    const cls={war:"war",battle:"war",contact:"contact",die:"die",era:"era"}[e.k]||"";
-    const major=(e.k==="war"||e.k==="die"||e.k==="contact"||e.k==="era")?"major":"";
-    const iv=e.iv?"iv":"";
-    return `<div class="ev ${cls} ${major} ${iv}" data-t="${e.t}" data-star="${e.star==null?"":e.star}"${e.bs?` data-bs="${e.bs}" data-ap="${e.ap}" data-dp="${e.dp}" data-civ="${e.civ}" data-civ2="${e.civ2}"`:""}>
-      <div class="h"><span class="y">${yearOf(e.t)}${e.bs?" ▶":""}</span>
-      <div class="t">${e.txt}</div></div></div>`;
+    if(e.merged&&e.items.length>1){
+      const n=e.items.length;
+      const names=e.items.slice(-3).map(x=>{
+        const st=x.star!=null?uni.stars[x.star]:null;
+        return st?(st.zh||st.given||st.des):"";
+      }).filter(Boolean);
+      const c=sim.civs[e.civ];
+      const verb=e.k==="col"?"设了据点":(e.k==="abandon"?"放弃了据点":"留下了记录");
+      const txt=`<b>${c?c.short:""}</b> 在 ${names.join("、")}${n>3?" 等":""} ${n} 处${verb}。`;
+      return `<div class="ev" data-t="${e.t}" data-star="">
+        <div class="h"><span class="y">${yearOf(e.t)}</span><div class="t">${txt}</div></div></div>`;
+    }
+    const ev=e.items?e.items[0]:e;
+    const rk=rankOf(ev);
+    const cls={war:"war",battle:"war",contact:"contact",die:"die",era:"era",dissolve:"die",collapse:"war",break:"war"}[ev.k]||"";
+    const big=rk===1?"major":"";
+    const iv=ev.iv?"iv":"";
+    const sub=(rk===1)?detailOf(ev):"";
+    return `<div class="ev ${cls} ${big} ${iv} ${rk===1?"r1":""}" data-t="${ev.t}" data-star="${ev.star==null?"":ev.star}"${ev.bs?` data-bs="${ev.bs}" data-ap="${ev.ap}" data-dp="${ev.dp}" data-civ="${ev.civ}" data-civ2="${ev.civ2}"`:""}>
+      <div class="h"><span class="y">${yearOf(ev.t)}${ev.bs?" ▶":""}</span>
+      <div class="t">${ev.txt}${sub?`<span class="sub">${sub}</span>`:""}</div></div></div>`;
   });
   const hint=evs.length<5?`<div class="ev"><div class="t" style="color:#4d5c72;line-height:1.9">把时间轴往右拖，或者按 ▶。<br>拖拽旋转、滚轮推近、指哪看哪，点一下打开档案。<br>觉得转晕就切「俯视」。</div></div>`:"";
   $("events").innerHTML=(rows.join("")||`<div class="ev"><div class="t" style="color:#4d5c72">还没有发生什么。</div></div>`)+hint;
-  $("evcount").textContent=`${evs.length} 条`;
+  $("evcount").textContent=`${evs.length} 条 · 显示 ${shown.length}`;
 }
 
 $("events").addEventListener("click",e=>{
