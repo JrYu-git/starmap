@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>星图 · 推演台 v0.8.7</title>
-<!-- v0.8.7 · 2026-12-05 · 基线 archive/network-v0.8.6-2026-12-05.html -->
+<title>星图 · 推演台 v0.8.8</title>
+<!-- v0.8.8 · 2026-12-05 · 基线 archive/network-v0.8.7-2026-12-05.html -->
 <style>
   :root{
     --ink:#e6ecf6;
@@ -67,7 +67,13 @@
   .civ:hover{background:rgba(127,220,255,.05)}
   .civ.dim{opacity:.32}
   .civ.sel{background:rgba(127,220,255,.08);border-left-color:var(--c)}
-  .civ .top{display:flex;align-items:center;gap:7px}
+  .civ .top{display:flex;align-items:center;gap:6px}
+  .civ .rk{font-family:ui-monospace,monospace;font-size:9.5px;color:#3f4d63;
+    min-width:11px;text-align:right;flex:none}
+  .civ.lead .rk{color:#ffd76b}
+  .civ.lead{border-left-color:rgba(255,215,107,.55)}
+  .civ.lead .nm{color:#fff}
+  .civ .pw{font-family:ui-monospace,monospace;font-size:9px;color:#5d7089;flex:none}
   .dot{width:6px;height:6px;border-radius:50%;background:var(--c);box-shadow:0 0 9px var(--c);flex:none}
   .civ .nm{font-size:12px;letter-spacing:.06em;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .civ .st{font-size:9px;letter-spacing:.14em;color:var(--dim2);font-family:ui-monospace,monospace}
@@ -2492,19 +2498,30 @@ function syncUI(){
   const wars=sim.histWars[HI(T)]||0;
   $("era").innerHTML=`<b>${alive}</b> 个文明 · <b>${claimed}</b> 个殖民地 · <b>${wars}</b> 处战火`;
 
-  // 势力
-  const cl=[];
+  // 势力：按实力排序，一眼看出谁在上面
+  const rows=[];
   for(const c of sim.civs){
     const m=meta[c.id];
     if(!m) continue;                       // 这一年还没出生
     const n=perCiv[c.id]||0;
-    const dead=!m.alive;
+    const power=n*(0.72+m.tech*0.30);
+    rows.push({c,m,n,power,dead:!m.alive});
+  }
+  rows.sort((a,b)=>(a.dead-b.dead)||(b.power-a.power));
+  const maxPower=Math.max(1,...rows.filter(r=>!r.dead).map(r=>r.power));
+  let rank=0;
+  const cl=[];
+  for(const r of rows){
+    const {c,m,n,dead}=r;
+    if(!dead) rank++;
     const tech=m.tech.toFixed(1);
     const cw=m.wars||0;
-    cl.push(`<div class="civ ${dead?"dead":""} ${selCiv===c.id?"sel":""}" data-civ="${c.id}" style="--c:${c.color}">
-      <div class="top"><span class="dot"></span><span class="nm">${c.name}</span>
+    const lead=!dead&&rank===1&&r.power>0;
+    cl.push(`<div class="civ ${dead?"dead":""} ${lead?"lead":""} ${selCiv===c.id?"sel":""}" data-civ="${c.id}" title="实力 ${Math.round(r.power)}" style="--c:${c.color}">
+      <div class="top"><span class="rk">${dead?"–":rank}</span><span class="dot"></span>
+        <span class="nm">${c.name}</span>
         <span class="st">${dead?"已灭":"存活"}</span></div>
-      <div class="bar"><i style="width:${clamp(n/Math.max(1,c.peak)*100,2,100)}%"></i></div>
+      <div class="bar"><i style="width:${dead?clamp(n/Math.max(1,c.peak)*100,2,60):clamp(r.power/maxPower*100,2,100)}%"></i></div>
       <div class="meta"><span>${n} 站 · T${tech}</span>
         <span class="${cw>0?"war":""}">${cw>0?"⚔ "+cw:"和平"}</span></div>
     </div>`);
