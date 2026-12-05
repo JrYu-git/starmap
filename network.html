@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>星图 · 推演台 v0.7.0</title>
-<!-- v0.7.0 · 2026-12-05 · 基线 archive/network-v0.6.1-2026-12-04.html -->
+<title>星图 · 推演台 v0.7.1</title>
+<!-- v0.7.1 · 2026-12-05 · 基线 archive/network-v0.7.0-2026-12-05.html -->
 <style>
   :root{
     --ink:#e6ecf6;
@@ -810,13 +810,16 @@ function simulate(seed,nCivs,interventions){
   const named=new Set();
   for(const st of stars) st.given=null;
 
-  const rel=[],met=[],atWar=[],warStart=[],warFlip=[];
+  const rel=[],met=[],atWar=[],warStart=[],warFlip=[],warStreak=[],warBreakBy=[],warBreakT=[];
   for(let i=0;i<8;i++){
     rel.push(new Float32Array(8).fill(0.5));
     met.push(new Uint8Array(8));
     atWar.push(new Uint8Array(8));
     warStart.push(new Int16Array(8).fill(-1));
     warFlip.push(new Int16Array(8).fill(-1));
+    warStreak.push(new Array(8).fill(null));
+    warBreakBy.push(new Int16Array(8).fill(-1));
+    warBreakT.push(new Int16Array(8).fill(-1));
   }
 
   const events=[];
@@ -1030,6 +1033,7 @@ function simulate(seed,nCivs,interventions){
       // 静止 15 年以上才可能谈；打得越久越容易厌战；超过 120 年强制停
       if((idle>=15&&rng()<0.012+idle*0.0011)||tired>130){
         atWar[a][b]=0; warStart[a][b]=-1; warFlip[a][b]=-1;
+        warStreak[a][b]=null; warBreakBy[a][b]=-1; warBreakT[a][b]=-1;
         rel[a][b]=clamp(rel[a][b]+0.25,0,0.9);
         const tookTerritory=warFlip[a][b]>=0;
         ev("peace",t,{civ:a,civ2:b,txt:rng()<0.55
@@ -1061,15 +1065,30 @@ function simulate(seed,nCivs,interventions){
         f.cool=2+Math.floor(rng()*4);
         const def=civs[o];
         const dh=def.hops?def.hops[f.at]:0;
-        const garrison=0.6+pop[f.at]*0.55+def.tech*0.42*(dh<0?0.7:1);
+        const bx=Math.min(c.id,def.id), by=Math.max(c.id,def.id);
+        const broken=(warBreakBy[bx][by]===c.id)&&(t-warBreakT[bx][by]<=55);
+        const garrison=(0.6+pop[f.at]*0.55+def.tech*0.42*(dh<0?0.7:1))*(broken?0.55:1);
         const bseed=((Math.imul(seed,2654435761))^(Math.imul(t,73856093))^(Math.imul(c.id,19349663))^(Math.imul(f.at,83492791)))>>>0;
         const rb=resolveBattle(bseed,f.str,garrison,false);
         if(rb.win>0){
           let res=takePlanet(c,def,f.at);
           if(rb.defLoss>0.50&&owner[f.at]!==c.id){ const r2=takePlanet(c,def,f.at); if(r2&&r2.planet!=null) res=r2; }
           if(rb.defLoss>0.75&&owner[f.at]!==c.id){ const r3=takePlanet(c,def,f.at); if(r3&&r3.planet!=null) res=r3; }
+          if(broken&&owner[f.at]!==c.id){ const r4=takePlanet(c,def,f.at); if(r4&&r4.planet!=null) res=r4; }
           if(res&&res.flipped){
-            warFlip[Math.min(c.id,def.id)][Math.max(c.id,def.id)]=t;
+            {
+              const px=Math.min(c.id,def.id), py=Math.max(c.id,def.id);
+              warFlip[px][py]=t;
+              if(!warStreak[px][py]) warStreak[px][py]=[];
+              const st=warStreak[px][py];
+              st.push(t);
+              while(st.length&&t-st[0]>20) st.shift();
+              if(st.length>=3&&warBreakBy[px][py]!=c.id){
+                warBreakBy[px][py]=c.id; warBreakT[px][py]=t;
+                ev("break",t,{civ:c.id,civ2:def.id,star:f.at,
+                  txt:`<b>${c.short}</b> 在 ${nameOf(f.at)} 完成突破。<b>${def.short}</b> 的防线塌了一段。`});
+              }
+            }
             const wasCap=(def.capital===f.at);
             pop[f.at]*=0.45; age[f.at]=0;
             def.list=def.list.filter(x=>x!==f.at);
