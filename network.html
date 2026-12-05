@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>星图 · 推演台 v0.8.15-5</title>
-<!-- v0.8.15-5 · 2026-12-06 · 基线 archive/network-v0.8.15-4-2026-12-06.html -->
+<title>星图 · 推演台 v0.8.15-6</title>
+<!-- v0.8.15-6 · 2026-12-06 · 基线 archive/network-v0.8.15-5-2026-12-06.html -->
 <style>
   :root{
     --ink:#e6ecf6;
@@ -444,7 +444,12 @@
 "use strict";
 window.onerror=function(m,src,l,c,err){
   var d=document.getElementById("diag");
-  if(d) d.textContent="ERR: "+m+" @line "+l+":"+c+"\n"+((err&&err.stack)||"");
+  if(d){
+    d.textContent="ERR: "+m+" @line "+l+":"+c+"\n"+((err&&err.stack)||"");
+    d.style.cssText="position:fixed;left:0;right:0;bottom:0;z-index:99999;opacity:1;"+
+      "width:auto;height:auto;background:#3a0d12;color:#ffb4b4;padding:10px 14px;"+
+      "font:12px/1.6 ui-monospace,monospace;white-space:pre-wrap;border-top:1px solid #7a2230";
+  }
 };
 (function(){
 
@@ -1899,6 +1904,9 @@ const pulses=[];
 function build(){
   sim=simulate(SEED,NCIV,interventions);
   N_TICKS=sim.ticks;
+  if(sim.ascended>=0&&!Q.get("noauto")){
+    setTimeout(()=>{ T=sim.ascendT; setTick(T,true); }, 1100);
+  }
   if($("scrub")) $("scrub").max=N_TICKS;
   uni=sim.uni;
   sim.evByStar=[];
@@ -1993,7 +2001,7 @@ function startTakeover(){
   box.classList.add("on");
   // 先让世界静一拍——屏幕黑下去，再开始
   $("tfade").style.opacity="1";
-  setTimeout(()=>{ $("tfade").style.opacity="0"; document.body.classList.add("seized"); }, 520);
+  setTimeout(()=>{ $("tfade").style.opacity="0"; document.body.classList.add("seized"); }, 760);
 
   const MSG=[
     "我们花了九千年，才读懂这张星图。",
@@ -2062,7 +2070,7 @@ function startTakeover(){
           push(codeLine(), cls.join(" "));
         }
       }
-      setTimeout(burst, 14+Math.random()*90);          // 时快时慢
+      setTimeout(burst, 55+Math.random()*170);         // 时快时慢，整体放慢
     }
     setTimeout(burst, 60);
 
@@ -2076,7 +2084,7 @@ function startTakeover(){
         const j=Math.floor(Math.random()*t.length);
         el.textContent=t.slice(0,j)+RCHAR()+t.slice(j+1);
       }
-    },80);
+    },130);
 
     setTimeout(()=>{
       clearInterval(glitch); clearInterval(bannerTimer); alive=false;
@@ -2085,9 +2093,9 @@ function startTakeover(){
         if(Math.random()<0.55) push(nextFrag(), Math.random()<0.55?"msg":"msg bad");
         else push(codeLine(), ["n1","n2","n3","ind1","ind2","tiny"][Math.floor(Math.random()*6)]);
         k++;
-        if(k>52){ clearInterval(flood); endNow(); }
-      },34);
-    },6600);
+        if(k>60){ clearInterval(flood); endNow(); }
+      },80);
+    },11000);
   }, 900);
 
   function endNow(){
@@ -2124,8 +2132,8 @@ function startTakeover(){
           endEl.innerHTML='这一次，是它在看你。<br><button id="tcrestart">重新开始</button>';
           endEl.classList.add("on");
           $("tcrestart").onclick=()=>location.reload();
-        }, 1500);
-      },2100);
+        }, 2600);
+      },3400);
     }, 260);
   }
 }
@@ -3800,6 +3808,9 @@ if(Q.get("probe")){
       alive:sim.civs.filter(c=>c.alive).length, unifyEv:sim.events.filter(e=>e.k==="unify").length,
       lastT:sim.events.length?sim.events[sim.events.length-1].t:0});
   },300);
+}
+if(Q.get("demo")){
+  setTimeout(()=>{ try{ startTakeover(); }catch(e){ $("diag").textContent="DEMO_FAIL "+e.message; } },900);
 }
 if(Q.get("ascend")){
   setTimeout(()=>{
