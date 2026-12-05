@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>星图 · 推演台 v0.7.4</title>
-<!-- v0.7.4 · 2026-12-05 · 基线 archive/network-v0.7.3-2026-12-05.html -->
+<title>星图 · 推演台 v0.7.5</title>
+<!-- v0.7.5 · 2026-12-05 · 基线 archive/network-v0.7.4-2026-12-05.html -->
 <style>
   :root{
     --ink:#e6ecf6;
@@ -895,6 +895,28 @@ function simulate(seed,nCivs,interventions){
     return {planet:cand,flipped:before!==owner[node]&&owner[node]===atk.id};
   }
 
+  /* 遗产：文明消失后，最近的邻国收走它的档案 */
+  function inherit(fromCiv,t){
+    if(!fromCiv) return;
+    const heirs=civs.filter(x=>x.alive&&x.id!==fromCiv.id);
+    if(!heirs.length) return;
+    let best=-1,bd=1e9;
+    for(const h of heirs){
+      for(const q of h.list){
+        const d=g.dist[fromCiv.hq*N+q];
+        if(d<bd){bd=d;best=h.id;}
+      }
+    }
+    if(best<0) return;
+    const h=civs[best];
+    const gain=Math.max(0,(fromCiv.tech-h.tech)*0.45);
+    h.tech=Math.min(14,h.tech+gain);
+    ev("inherit",t,{civ:h.id,star:fromCiv.hq,
+      txt: gain>0.05
+        ? `<b>${h.short}</b> 收走了 <b>${fromCiv.short}</b> 的档案：科技 +${gain.toFixed(1)}，连同他们画了两千年的星图。`
+        : `<b>${h.short}</b> 接手了 <b>${fromCiv.short}</b> 最后的档案员。星图并进了他们的库房，没有人再翻。`});
+  }
+
   function nearestEnemyNode(c,from){
     let best=-1,bd=1e9;
     for(let i=0;i<N;i++){
@@ -1165,6 +1187,7 @@ function simulate(seed,nCivs,interventions){
               def.alive=false; def.deadAt=t;
               ev("die",t,{civ:def.id,star:f.at,
                 txt:`<b>${def.short}</b> 灭亡。最后一条信号来自 ${nameOf(f.at)}。`});
+              inherit(def,t);
               for(let k=0;k<8;k++) if(k!==c.id) atWar[Math.min(k,c.id)][Math.max(k,c.id)]=0;
             }else{
               const cc=cutCount(def);
@@ -1288,6 +1311,7 @@ function simulate(seed,nCivs,interventions){
         c.alive=false; c.deadAt=t;
         ev("die",t,{civ:c.id,star:c.capital,
           txt:`<b>${c.short}</b> 在内乱里散架了。没有人记得最后一个政府叫什么。`});
+        inherit(c,t);
       }else if(lost>0){
         ev("cut",t,{civ:c.id,star:c.capital,
           txt:`<b>${c.short}</b> 大崩溃。${lost} 处据点在一代人之内被放弃，档案断了几百年。`});
