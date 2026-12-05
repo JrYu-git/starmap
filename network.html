@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>星图 · 推演台 v0.8.11</title>
-<!-- v0.8.11 · 2026-12-05 · 基线 archive/network-v0.8.10-2026-12-05.html -->
+<title>星图 · 推演台 v0.8.12</title>
+<!-- v0.8.12 · 2026-12-05 · 基线 archive/network-v0.8.11-2026-12-05.html -->
 <style>
   :root{
     --ink:#e6ecf6;
@@ -664,7 +664,8 @@ function genName(key,used){
 /* ══════════════════════════════════════════════════════════════════
    3. 推演引擎（确定性：同 seed + 同干预 ⇒ 同历史）
    ══════════════════════════════════════════════════════════════════ */
-let N_TICKS=4000, STRIDE=1;
+let N_TICKS=4000, STRIDE=6;
+let TICK_LIMIT=20000;             // 硬上限：跑到这里还没统一就收尾
 const MAXCIV=12;                   // 文明上限（含分离与造反出来的）
 const YPT=1, Y0=2183;
 const yearOf=t=>Y0+t*YPT;
@@ -1117,7 +1118,8 @@ function simulate(seed,nCivs,interventions){
   snap(); stamp();
   const taken=i=>owner[i]!==255;
 
-  for(let t=1;t<=N_TICKS;t++){
+  let endT=TICK_LIMIT, uniStreak=0, uniWinner=-1;
+  for(let t=1;t<=TICK_LIMIT;t++){
     /* ── 干预 ── */
     ivTick=-1;
     if(interventions) for(const iv of interventions){
@@ -1720,7 +1722,21 @@ function simulate(seed,nCivs,interventions){
       }
     }
 
-    if(t%STRIDE===0||t===N_TICKS){ snap(); stamp(); }
+    /* ── 统一：只剩一个文明，且稳定六年 ── */
+    {
+      let aliveN=0, last=null;
+      for(const c of civs) if(c.alive){ aliveN++; last=c; }
+      if(aliveN<=1){
+        uniStreak++;
+        if(uniStreak===1&&last){
+          ev("unify",t,{civ:last.id,star:last.capital,
+            txt:`<b>${last.short}</b> 成了最后一个文明。从 ${nameOf(last.capital)} 出发的命令，现在能送到每一个还有人的星系。`});
+        }
+        if(uniStreak>=6){ endT=t; break; }
+      }else uniStreak=0;
+    }
+
+    if(t%STRIDE===0||t===TICK_LIMIT){ snap(); stamp(); }
   }
 
   function relText(r){
@@ -1732,7 +1748,7 @@ function simulate(seed,nCivs,interventions){
   }
 
   const final=civs.map(c=>({...c}));
-  return {uni:g,civs:final,histOwner,histMeta,histPop,histWars,histFleets,histHold,events,seed,N:nCivs,archIdx,wasOwnedFinal:Array.from(wasOwned)};
+  return {uni:g,civs:final,histOwner,histMeta,histPop,histWars,histFleets,histHold,events,seed,N:nCivs,archIdx,wasOwnedFinal:Array.from(wasOwned),ticks:endT,unified:endT<TICK_LIMIT||uniStreak>=6};
 }
 
 function declareWar(a,b,t,ev,rel,atWar,warStart,civs,rng){
@@ -1750,14 +1766,13 @@ function declareWar(a,b,t,ev,rel,atWar,warStart,civs,rng){
    4. 状态
    ══════════════════════════════════════════════════════════════════ */
 const Q=new URLSearchParams(location.search);
-if(Q.get("ticks")) N_TICKS=clamp(parseInt(Q.get("ticks"),10)||4000,200,20000);
-STRIDE=Math.max(1,Math.ceil(N_TICKS/1400));
+if(Q.get("ticks")) TICK_LIMIT=clamp(parseInt(Q.get("ticks"),10)||20000,200,20000);
 const SEED=parseInt(Q.get("seed")||"7",10)||7;
 const NCIV=clamp(parseInt(Q.get("civs")||"5",10)||5,2,8);
 
 let uni=buildGraph(SEED);
 let sim=null;
-let T=clamp(parseInt(Q.get("t")||"0",10)||0,0,N_TICKS), playing=false, speed=1, acc=0;
+let T=Math.max(0,parseInt(Q.get("t")||"0",10)||0), playing=false, speed=1, acc=0;  // build() 之后再夹到实际长度
 const MS_PER_TICK=50;
 let interventions=[];
 let focusStar=-1, hoverStar=-1, selCiv=-1;
@@ -1765,6 +1780,8 @@ const pulses=[];
 
 function build(){
   sim=simulate(SEED,NCIV,interventions);
+  N_TICKS=sim.ticks;
+  if($("scrub")) $("scrub").max=N_TICKS;
   uni=sim.uni;
   sim.evByStar=[];
   for(let i=0;i<uni.N;i++) sim.evByStar.push([]);
@@ -2643,7 +2660,8 @@ function syncUI(){
   const meta=sim.histMeta[HI(T)]||[];
   let alive=0; for(const m of meta) if(m.alive) alive++;
   const wars=sim.histWars[HI(T)]||0;
-  $("era").innerHTML=`<b>${alive}</b> 个文明 · <b>${claimed}</b> 个殖民地 · <b>${wars}</b> 处战火`;
+  const uni=(sim.unified&&T>=N_TICKS)?`<span style="color:#ffd76b">◈ 寰宇一统 · </span>`:"";
+  $("era").innerHTML=uni+`<b>${alive}</b> 个文明 · <b>${claimed}</b> 个殖民地 · <b>${wars}</b> 处战火`;
   drawPowerChart();
 
   // 势力：按实力排序，一眼看出谁在上面
@@ -2706,7 +2724,7 @@ function mergeEvents(evs){
 }
 
 function rankOf(e){
-  if(["war","die","dissolve","collapse","hq","break","contact","era","peace"].includes(e.k)) return 1;
+  if(["war","die","dissolve","collapse","hq","break","contact","era","peace","unify"].includes(e.k)) return 1;
   if(["battle","cut","secede"].includes(e.k)) return 2;
   return 3;
 }
@@ -3428,6 +3446,13 @@ window.addEventListener("resize",()=>{resize();});
 $("scrub").max=N_TICKS;
 resize();
 build();
+if(Q.get("probe")){
+  setTimeout(()=>{
+    $("diag").textContent=JSON.stringify({seed:SEED,ticks:sim.ticks,unified:sim.unified,N:N_TICKS,
+      alive:sim.civs.filter(c=>c.alive).length, unifyEv:sim.events.filter(e=>e.k==="unify").length,
+      lastT:sim.events.length?sim.events[sim.events.length-1].t:0});
+  },300);
+}
 if(Q.get("mi")){
   setTimeout(()=>{
     try{
@@ -3527,7 +3552,7 @@ if(Q.get("audit")){
     dead.push({i,deg:s.uni.adj[i].length,md:+md.toFixed(1),val:+s.uni.stars[i].value.toFixed(2),r:+s.uni.stars[i].r0.toFixed(1)});
   }
   dead.sort((x,y)=>x.md-y.md);
-  $("diag").textContent=JSON.stringify({
+  $("diag").textContent=JSON.stringify({limit:TICK_LIMIT,ticks:s.ticks,unified:s.unified,histLen:s.histOwner.length,
     neverOwned:never,
     fill:[at(0.1),at(0.25),at(0.5),at(0.75),at(1)],
     graph:(function(){
