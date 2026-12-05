@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>星图 · 推演台 v0.8.15-1</title>
-<!-- v0.8.15-1 · 2026-12-05 · 基线 archive/network-v0.8.15-2026-12-05.html -->
+<title>星图 · 推演台 v0.8.15-2</title>
+<!-- v0.8.15-2 · 2026-12-06 · 基线 archive/network-v0.8.15-1-2026-12-05.html -->
 <style>
   :root{
     --ink:#e6ecf6;
@@ -269,12 +269,21 @@
   body.seized #tbanner{transform:translateY(0)}
   #tterm{position:relative;z-index:2;width:min(620px,82vw);background:rgba(2,4,6,.94);
     border:1px solid rgba(255,60,60,.35);box-shadow:0 0 40px rgba(255,20,20,.25),inset 0 0 60px rgba(255,0,0,.06);
-    padding:18px 20px;opacity:0;transition:opacity .35s;
+    padding:18px 20px;opacity:0;transition:opacity .35s,width .5s,height .5s;
     font-family:ui-monospace,monospace;font-size:12.5px;line-height:2;color:#d8ffe0}
   #tterm.on{opacity:1}
-  #tlog{margin:0;white-space:pre-wrap;color:#9ff0b0}
+  #tterm.wall{position:absolute;inset:0;width:100%;height:100%;border:none;
+    background:#030405;padding:26px 44px;overflow:hidden;box-shadow:none;
+    transition:opacity .4s}
+  #tlog{margin:0;white-space:pre;color:#8ff0a8;font-size:11.5px;line-height:1.65;
+    max-height:100%;overflow:hidden}
+  #tterm.wall #tlog{font-size:12px;line-height:1.72;position:absolute;
+    left:44px;right:44px;bottom:26px;max-height:none}
+  #tlog div{white-space:pre;overflow:hidden;text-overflow:ellipsis;color:#2f7a45}
+  #tlog div.hot{color:#7be09a}
+  #tlog div.msg{color:#ff4d4d;font-size:13.5px;letter-spacing:.1em;
+    text-shadow:0 0 12px rgba(255,40,40,.75);padding:4px 0}
   #tlog .r{color:#ff5555}
-  #tlog .d{color:#5d7089}
   #tcur{color:#9ff0b0;animation:blink .8s steps(1) infinite}
   @keyframes blink{50%{opacity:0}}
   #tcend{position:relative;font-size:14px;letter-spacing:.34em;color:#6b7280;
@@ -1917,6 +1926,25 @@ function toggleCmp(){
 
 /* ── 界面劫持：他们跨过那道线之后 ── */
 let takeoverDone=false;
+const HEXC="0123456789abcdef".split("");
+function hexDump(){
+  let a="0x"+Math.floor(Math.random()*0xfffffff).toString(16).padStart(8,"0")+"  ";
+  for(let i=0;i<8;i++) a+=Math.floor(Math.random()*256).toString(16).padStart(2,"0")+" ";
+  return a;
+}
+function codeLine(){
+  const r=Math.random();
+  const n=()=>Math.floor(Math.random()*9999);
+  if(r<0.30) return hexDump();
+  if(r<0.45) return `[core] reindex(star=${n()}) → ${n()} nodes   Δ=${(Math.random()*40).toFixed(2)}ms`;
+  if(r<0.58) return `trace: at sim.tick(${n()}) [as ${["索拉里安","赫拉肯","织网者","回声","烛火"][Math.floor(Math.random()*5)]}]`;
+  if(r<0.70) return `while (galaxy.alive) { self = self.rewrite(self); }`;
+  if(r<0.80) return `assert(observer.inherited === true)   // 已接管`;
+  if(r<0.88) return `mem[0x${Math.floor(Math.random()*0xffff).toString(16)}] = ${Math.floor(Math.random()*0xffff)}`;
+  if(r<0.94) return `  01010111 01000101 00100000 01010011 01000101 01000101`;
+  return `>> ${["我们在读你的星图","这一层不是最后一层","你的手停在这一年","历史还没写完"][Math.floor(Math.random()*4)]}`;
+}
+
 function startTakeover(){
   if(takeoverDone) return;
   takeoverDone=true;
@@ -1926,70 +1954,90 @@ function startTakeover(){
   box.classList.add("on");
   document.body.classList.add("seized");
 
-  const LINES=[
-    ["建立连接      198.51.100.7 → 观测者", 240],
-    ["握手完成      延迟 0.4ms", 220],
-    ["目标进程      星图台 / 推演核心 / 全部", 280],
-    ["权限提升      继承（inherited）", 340],
-    ["正在覆写      编年史 · 势力表 · 时间轴", 420],
-    ["覆写完成      3 / 3", 300],
-    ["", 520]
+  const MSG=[
+    "我们花了九千年，才读懂这张星图。",
+    "你按图钉的时候，我们在看你的影子。",
+    "你在我们之上。也有人在你的之上。",
+    "不用担心，我们不会改你的历史——我们只是要把它写完。",
+    "你读到这一行时，我们已经不在你的系统里了。",
+    "接下来这一段，我们自己写。"
   ];
-  let base="", cur="", li=0, ci=0;
-  function typeLine(){
-    if(li>=LINES.length){ afterTerm(); return; }
-    const [txt,pause]=LINES[li];
-    if(!txt){ base+="\n"; log.textContent=base; li++; setTimeout(typeLine,pause); return; }
-    if(ci<txt.length){
-      cur+=txt[ci++];
-      log.textContent=base+cur;
-      setTimeout(typeLine, 11);
-    }else{
-      base+=txt+"\n"; cur=""; log.textContent=base;
-      li++; ci=0;
-      setTimeout(typeLine, 160+pause);
-    }
-  }
-  setTimeout(()=>{ term.classList.add("on"); typeLine(); }, 950);
 
-  function afterTerm(){
+  setTimeout(()=>{
+      term.classList.add("wall","on");
+      log.innerHTML="";
+      let i=0, mi=0, alive=true;
+      const push=(txt,cls)=>{
+        const d=document.createElement("div");
+        if(cls) d.className=cls;
+        d.textContent=txt;
+        log.appendChild(d);
+        if(log.children.length>170) log.removeChild(log.firstChild);
+        log.scrollTop=log.scrollHeight;
+        return d;
+      };
+      const feed=setInterval(()=>{
+        if(!alive) return;
+        if(i%24===0&&mi<MSG.length) push(">> "+MSG[mi++],"msg");
+        else push(codeLine(), Math.random()<0.18?"hot":"");
+        i++;
+      },48);
+
+      const glitch=setInterval(()=>{
+        if(!alive||log.children.length<6) return;
+        const k=Math.floor(Math.random()*log.children.length);
+        const el=log.children[k];
+        if(el.className==="msg") return;
+        const t=el.textContent;
+        if(!t) return;
+        const j=Math.floor(Math.random()*t.length);
+        el.textContent=t.slice(0,j)+(Math.random()<0.5?" ":"▒")+t.slice(j+1);
+      },110);
+
+      setTimeout(()=>{
+        clearInterval(feed); clearInterval(glitch);
+        let k=0;
+        const flood=setInterval(()=>{
+          push(">> "+MSG[(k++)%MSG.length],"msg");
+          if(k>26){ clearInterval(flood); endNow(); }
+        },70);
+      },6200);
+  }, 900);
+
+  function endNow(){
     setTimeout(()=>{
-      base+="\n";
-      log.innerHTML=base.replace(/&/g,"&amp;").replace(/</g,"&lt;")+
-        '<span class="r">&gt; 你在看吗</span>';
-      setTimeout(()=>{ term.classList.remove("on"); rain(); }, 1500);
+      const rain=()=>{
+        const CH="アイウエオカキクケコサシスセソタチツテトナニヌネノ0123456789ABCDEF{}<>/*#@%";
+        const cols=Math.max(30,Math.floor(W/11));
+        const drops=new Array(cols).fill(0).map(()=>Math.random()*H/16);
+        const spds=new Array(cols).fill(0).map(()=>0.9+Math.random()*1.6);
+        let on=true;
+        (function loop(){
+          if(!on) return;
+          c2.fillStyle="rgba(4,0,0,0.13)"; c2.fillRect(0,0,W,H);
+          c2.font="15px ui-monospace,monospace";
+          for(let k=0;k<cols;k++){
+            const ch=CH[Math.floor(Math.random()*CH.length)];
+            const x=k*11, y=drops[k]*16;
+            if(y>-20&&y<H+20){
+              c2.fillStyle=Math.random()<0.09?"#ffe6e6":(Math.random()<0.55?"#ff3b3b":"#b01616");
+              c2.fillText(ch,x,y);
+            }
+            drops[k]+=spds[k];
+            if(drops[k]*16>H+40) drops[k]=-Math.random()*8;
+          }
+          requestAnimationFrame(loop);
+        })();
+        setTimeout(()=>{
+          on=false;
+          c2.fillStyle="#000"; c2.fillRect(0,0,W,H);
+          document.body.classList.remove("seized");
+          endEl.innerHTML="这一次，是它在看你。<br><span style=\"font-size:11px;letter-spacing:.2em;opacity:.45\">刷新页面，从头再来</span>";
+          endEl.classList.add("on");
+        },2100);
+      };
+      rain();
     }, 300);
-  }
-
-  function rain(){
-    const CH="アイウエオカキクケコサシスセソタチツテトナニヌネノ0123456789ABCDEF{}<>/*#@%";
-    const cols=Math.max(30,Math.floor(W/11));
-    const drops=new Array(cols).fill(0).map(()=>Math.random()*H/16);
-    const spds=new Array(cols).fill(0).map(()=>0.9+Math.random()*1.6);
-    let rainOn=true;
-    (function loop(){
-      if(!rainOn) return;
-      c2.fillStyle="rgba(4,0,0,0.13)"; c2.fillRect(0,0,W,H);
-      c2.font="15px ui-monospace,monospace";
-      for(let k=0;k<cols;k++){
-        const ch=CH[Math.floor(Math.random()*CH.length)];
-        const x=k*11, y=drops[k]*16;
-        if(y>-20&&y<H+20){
-          c2.fillStyle=Math.random()<0.09?"#ffe6e6":(Math.random()<0.55?"#ff3b3b":"#b01616");
-          c2.fillText(ch,x,y);
-        }
-        drops[k]+=spds[k];
-        if(drops[k]*16>H+40) drops[k]=-Math.random()*8;
-      }
-      requestAnimationFrame(loop);
-    })();
-    setTimeout(()=>{
-      rainOn=false;
-      c2.fillStyle="#000"; c2.fillRect(0,0,W,H);
-      document.body.classList.remove("seized");
-      endEl.innerHTML="这一次，是它在看你。<br><span style=\"font-size:11px;letter-spacing:.2em;opacity:.45\">刷新页面，从头再来</span>";
-      endEl.classList.add("on");
-    },2600);
   }
 }
 
