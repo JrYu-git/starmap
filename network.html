@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>星图 · 推演台 v0.8.15-3</title>
-<!-- v0.8.15-3 · 2026-12-06 · 基线 archive/network-v0.8.15-2-2026-12-06.html -->
+<title>星图 · 推演台 v0.8.15-4</title>
+<!-- v0.8.15-4 · 2026-12-06 · 基线 archive/network-v0.8.15-3-2026-12-06.html -->
 <style>
   :root{
     --ink:#e6ecf6;
@@ -426,7 +426,7 @@
 <div id="takeover">
   <canvas id="tc"></canvas>
   <div id="tscan"></div>
-  <div id="tbanner">!! 未授权访问 · 观测者进程已被识别</div>
+  <div id="tbanner"></div>
   <div id="tterm"><pre id="tlog"></pre><span id="tcur">█</span></div>
   <div id="tcend"></div>
 </div>
@@ -1950,7 +1950,7 @@ const corrupt=(txt,rate)=>{
 function hexDump(){
   let a="0x"+Math.floor(Math.random()*0xfffffff).toString(16).padStart(8,"0")+"  ";
   for(let i=0;i<8;i++) a+=Math.floor(Math.random()*256).toString(16).padStart(2,"0")+" ";
-  return corrupt(a,Math.random()<0.3?0.12:0.02);
+  return corrupt(a,0.45+Math.random()*0.3);
 }
 function noiseLine(){
   const n=10+Math.floor(Math.random()*110);
@@ -1960,18 +1960,19 @@ function noiseLine(){
 }
 function codeLine(){
   const r=Math.random();
-  const n=()=>Math.floor(Math.random()*9999);
-  if(r<0.18) return hexDump();
-  if(r<0.30) return noiseLine();
-  if(r<0.40) return corrupt("0x"+Math.floor(Math.random()*0xffff).toString(16)+"  "+noiseLine(),0.3);
-  if(r<0.50) return `[core] reindex(star=${n()}) → ${n()} nodes   Δ=${(Math.random()*40).toFixed(2)}ms`;
-  if(r<0.58) return corrupt(`trace: at sim.tick(${n()}) [as ${["索拉里安","赫拉肯","织网者","回声","烛火","第二氏族"][Math.floor(Math.random()*6)]}]`,0.15);
-  if(r<0.66) return `while (galaxy.alive) { self = self.rewrite(self); }`;
-  if(r<0.72) return corrupt(`assert(observer.inherited === true)   // 已接管`,0.25);
-  if(r<0.80) return `mem[0x${Math.floor(Math.random()*0xffff).toString(16)}] = ${Math.floor(Math.random()*0xffff)}`;
-  if(r<0.86) return `  01010111 01000101 00100000 01010011 01000101 01000101`;
-  if(r<0.92) return "█".repeat(4+Math.floor(Math.random()*40));
-  if(r<0.96) return corrupt("SEGFAULT at 0x"+Math.floor(Math.random()*0xfffffff).toString(16)+" :: unmapped observer",0.2);
+  if(r<0.26) return hexDump();
+  if(r<0.52) return noiseLine();
+  if(r<0.64) return corrupt(noiseLine(),0.5);
+  if(r<0.72) return "█".repeat(4+Math.floor(Math.random()*40));
+  if(r<0.82){
+    // 只保留"像代码"的标点骨架，没有任何词
+    let a="";
+    for(let i=0;i<6+Math.floor(Math.random()*16);i++){
+      a+=["{","}","(",")","[","]","<","/","*","#",";","=","→","…","|","&"][Math.floor(Math.random()*16)];
+      if(Math.random()<0.5) a+=RCHAR();
+    }
+    return a;
+  }
   return noiseLine();
 }
 
@@ -1993,6 +1994,31 @@ function startTakeover(){
     "接下来这一段，我们自己写。"
   ];
   const CLS=["","n1","n2","n3","n4","n5","n6","n7","big","tiny","ind1","ind2","ind3"];
+  // 把每句话切成碎片，散在噪声里——你永远拼不出完整的一句
+  const FRAG=[];
+  for(const m of MSG){
+    let i=0;
+    while(i<m.length){
+      const n=2+Math.floor(Math.random()*3);
+      FRAG.push(m.slice(i,i+n));
+      i+=n;
+    }
+  }
+  let fragIdx=0;
+  const nextFrag=()=>{
+    const f=FRAG[fragIdx%FRAG.length];
+    fragIdx+=1+Math.floor(Math.random()*3);
+    return Math.random()<0.4?corrupt(f,0.35):f;
+  };
+
+  const banner=$("tbanner");
+  function scrambleBanner(){
+    let a="";
+    for(let i=0;i<26+Math.floor(Math.random()*18);i++) a+=RCHAR();
+    banner.textContent=a;
+  }
+  scrambleBanner();
+  const bannerTimer=setInterval(scrambleBanner,140);
 
   setTimeout(()=>{
     term.classList.add("wall","on");
@@ -2014,11 +2040,9 @@ function startTakeover(){
       const k=1+Math.floor(Math.random()*4);          // 一次 1–4 行
       for(let b=0;b<k;b++){
         step++;
-        const msgEvery=18+Math.floor(Math.random()*14);
-        if(step%msgEvery===0&&mi<MSG.length){
-          const bad=Math.random()<0.5;
-          push(bad?corrupt(">> "+MSG[mi],0.28):(">> "+MSG[mi]), bad?"msg bad":"msg");
-          if(!bad) mi++;
+        const msgEvery=6+Math.floor(Math.random()*8);
+        if(step%msgEvery===0){
+          push(nextFrag(), Math.random()<0.5?"msg":"msg bad");
         }else{
           const cls=[];
           if(Math.random()<0.55) cls.push(CLS[Math.floor(Math.random()*CLS.length)]);
@@ -2045,14 +2069,13 @@ function startTakeover(){
     },80);
 
     setTimeout(()=>{
-      clearInterval(glitch); alive=false;
+      clearInterval(glitch); clearInterval(bannerTimer); alive=false;
       let k=0;
       const flood=setInterval(()=>{
-        const bad=Math.random()<0.45;
-        push(bad?corrupt(">> "+MSG[k%MSG.length],0.2):(">> "+MSG[k%MSG.length]), bad?"msg bad":"msg");
+        push(nextFrag(), Math.random()<0.55?"msg":"msg bad");
         k++;
-        if(k>30){ clearInterval(flood); endNow(); }
-      },55);
+        if(k>34){ clearInterval(flood); endNow(); }
+      },40);
     },6600);
   }, 900);
 
