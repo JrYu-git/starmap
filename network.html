@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>星图 · 推演台 v0.7.8</title>
-<!-- v0.7.8 · 2026-12-05 · 基线 archive/network-v0.7.7-2026-12-05.html -->
+<title>星图 · 推演台 v0.7.9</title>
+<!-- v0.7.9 · 2026-12-05 · 基线 archive/network-v0.7.8-2026-12-05.html -->
 <style>
   :root{
     --ink:#e6ecf6;
@@ -368,7 +368,7 @@ const REAL=[
  ["轩辕十四","αLeo",10.14,11.97,79.30,1.40,"B8IV"]
 ];
 
-const ROMAN=["I","II","III","IV","V","VI"];
+const ROMAN=["I","II","III","IV","V","VI","VII","VIII"];
 const CCLASS={O:"#9fc4ff",B:"#aecbff",A:"#dce8ff",F:"#fdf8f0",G:"#ffe4ad",K:"#ffbe86",M:"#ff9375",D:"#d4ecff"};
 const GIANT="K1III";
 function starColor(spec){
@@ -445,6 +445,18 @@ function buildGraph(seed){
   /* 行星：每个星系 1–5 颗，确定性生成；星的价值由行星推导 */
   const PTP=[["海洋",0.94],["岩质",0.62],["荒漠",0.38],["冰封",0.20],["熔岩",0.07],["气态",0.03]];
   for(const st of stars){
+    if(st.zh==="太阳"){
+      const SOL=[["水星","岩质",0.39,0.03,0.30],["金星","荒漠",0.72,0.13,0.34],
+                 ["地球","海洋",1.00,0.97,0.66],["火星","荒漠",1.52,0.38,0.42],
+                 ["木星","气态",5.20,0.06,0.88],["土星","气态",9.58,0.04,0.80],
+                 ["天王星","冰封",19.21,0.02,0.58],["海王星","冰封",30.07,0.02,0.56]];
+      st.planets=SOL.map(q=>({name:q[0],type:q[1],au:q[2],hab:q[3],res:q[4]}));
+      st.value=st.planets.reduce((acc,q)=>acc+(q.hab>0.22?q.hab:0)+0.22*q.res,0);
+      st.hab=clamp(st.value/2.8,0.06,1);
+      let bi=0; for(let i=1;i<st.planets.length;i++) if(st.planets[i].hab>st.planets[bi].hab) bi=i;
+      st.site=bi; st.siteName=st.planets[bi].name;
+      continue;
+    }
     const k=st.kind==="hub"?2+Math.floor(rng()*4):1+Math.floor(rng()*3);
     const pl=[];
     for(let i=0;i<k;i++){
@@ -790,7 +802,7 @@ function simulate(seed,nCivs,interventions){
   const {stars,N,adj,edges}=g;
   const rng=mulberry32(seed*7919+101);
   const owner=new Uint8Array(N).fill(255);
-  const hold=new Uint8Array(N*6).fill(255);      // 每个行星归谁
+  const hold=new Uint8Array(N*8).fill(255);      // 每个行星归谁
   const wasOwned=new Uint8Array(N);              // 曾经有过人（废墟）
   const pop=new Float32Array(N), age=new Int16Array(N);
   const civs=[];
@@ -809,7 +821,7 @@ function simulate(seed,nCivs,interventions){
       list:[si],capital:si,hq:si,n:1,pop:1,alive:true,wars:0,wary:0,peak:1,founded:0,deadAt:-1,
       fleets:[{at:si,mov:null,str:1.3}]});
     owner[si]=i; pop[si]=1; age[si]=0;
-    for(let j=0;j<stars[si].planets.length;j++) hold[si*6+j]=i;
+    for(let j=0;j<stars[si].planets.length;j++) hold[si*8+j]=i;
   });
 
   const named=new Set();
@@ -875,22 +887,22 @@ function simulate(seed,nCivs,interventions){
 
   const setOwner=node=>{
     const s=stars[node].site;
-    owner[node]=hold[node*6+s];
+    owner[node]=hold[node*8+s];
   };
 
   function takePlanet(atk,def,node){
     const k=stars[node].planets.length;
     let cand=-1,best=9;
     for(let j=0;j<k;j++){
-      if(hold[node*6+j]===def.id){
+      if(hold[node*8+j]===def.id){
         const h=stars[node].planets[j].hab;
         if(h<best){best=h;cand=j;}
       }
     }
-    if(cand<0){ for(let j=0;j<k;j++) if(hold[node*6+j]===255){cand=j;break;} }
+    if(cand<0){ for(let j=0;j<k;j++) if(hold[node*8+j]===255){cand=j;break;} }
     if(cand<0) return null;
     const before=owner[node];
-    hold[node*6+cand]=atk.id;
+    hold[node*8+cand]=atk.id;
     setOwner(node);
     return {planet:cand,flipped:before!==owner[node]&&owner[node]===atk.id};
   }
@@ -949,7 +961,7 @@ function simulate(seed,nCivs,interventions){
             alive:true,wars:0,wary:0,peak:1,founded:t,deadAt:-1,
             fleets:[{at:iv.star,mov:null,str:1.2}]});
           owner[iv.star]=id; pop[iv.star]=0.6; age[iv.star]=0;
-          for(let j=0;j<stars[iv.star].planets.length;j++) hold[iv.star*6+j]=id;
+          for(let j=0;j<stars[iv.star].planets.length;j++) hold[iv.star*8+j]=id;
           ivTick=t;
           ev("secede",t,{civ:id,star:iv.star,txt:`<b>${a.name}</b> 在 ${nameOf(iv.star)} 出现——来路不明，档案里第一次记录。`});
         }
@@ -991,7 +1003,7 @@ function simulate(seed,nCivs,interventions){
         const si=c.list[k];
         if(pop[si]<0.05&&c.list.length>1){
           owner[si]=255;
-          for(let j=0;j<stars[si].planets.length;j++) hold[si*6+j]=255;
+          for(let j=0;j<stars[si].planets.length;j++) hold[si*8+j]=255;
           c.list.splice(k,1);
           ev("abandon",t,{civ:c.id,star:si,
             txt:`${nameOf(si)} 补给断绝，守军撤走。`});
@@ -1025,7 +1037,7 @@ function simulate(seed,nCivs,interventions){
           const p=clamp(0.92-stars[best].cost*0.09-hops[bestU]*0.018+(wasOwned[best]?0.12:0),0.15,0.97);
           if(rng()<p){
             owner[best]=c.id; pop[best]=0.35+rng()*0.3; age[best]=0;
-            for(let j=0;j<stars[best].planets.length;j++) hold[best*6+j]=c.id;
+            for(let j=0;j<stars[best].planets.length;j++) hold[best*8+j]=c.id;
             c.list.push(best); c.n=c.list.length;
             if(!stars[best].zh&&!stars[best].given){
               stars[best].given=genName(best*7919+seed*31+7,named);
@@ -1157,9 +1169,9 @@ function simulate(seed,nCivs,interventions){
                   def.list=def.list.filter(x=>x!==si);
                   if(rng()<0.55){
                     owner[si]=c.id; c.list.push(si); joined++;
-                    for(let j=0;j<stars[si].planets.length;j++) hold[si*6+j]=c.id;
+                    for(let j=0;j<stars[si].planets.length;j++) hold[si*8+j]=c.id;
                   }
-                  else { owner[si]=255; for(let j=0;j<stars[si].planets.length;j++) hold[si*6+j]=255; }
+                  else { owner[si]=255; for(let j=0;j<stars[si].planets.length;j++) hold[si*8+j]=255; }
                   fell++;
                 }
               }
@@ -1185,12 +1197,12 @@ function simulate(seed,nCivs,interventions){
                   }
                   if(bestCiv>=0&&rng()<0.78){
                     owner[si]=bestCiv;
-                    for(let j=0;j<stars[si].planets.length;j++) hold[si*6+j]=bestCiv;
+                    for(let j=0;j<stars[si].planets.length;j++) hold[si*8+j]=bestCiv;
                     civs[bestCiv].list.push(si); civs[bestCiv].n=civs[bestCiv].list.length;
                     taken++;
                   }else{
                     owner[si]=255;
-                    for(let j=0;j<stars[si].planets.length;j++) hold[si*6+j]=255;
+                    for(let j=0;j<stars[si].planets.length;j++) hold[si*8+j]=255;
                     ruined++;
                   }
                 }
@@ -1263,7 +1275,7 @@ function simulate(seed,nCivs,interventions){
         fleets:[{at:far,mov:null,str:1.0}]});
       c.list=c.list.filter(x=>x!==far); c.n=c.list.length;
       owner[far]=id;
-      for(let j=0;j<stars[far].planets.length;j++) hold[far*6+j]=id;
+      for(let j=0;j<stars[far].planets.length;j++) hold[far*8+j]=id;
       ev("secede",t,{civ:id,civ2:c.id,star:far,
         txt:`<b>${nameOf(far)}</b> 宣布脱离 <b>${c.short}</b>，自称 <b>${a.name}</b>。`});
     }
@@ -1317,7 +1329,7 @@ function simulate(seed,nCivs,interventions){
       for(const si of c.list){
         if(si!==c.capital&&rng()<0.42){
           owner[si]=255;
-          for(let j=0;j<stars[si].planets.length;j++) hold[si*6+j]=255;
+          for(let j=0;j<stars[si].planets.length;j++) hold[si*8+j]=255;
           lost++;
         }else keep.push(si);
       }
@@ -1878,7 +1890,8 @@ function drawOrbits(){
   const base=Math.max(15,st.coreR*p.s*0.85+12);
   ctx.globalCompositeOperation="lighter";
   for(let i=0;i<st.planets.length;i++){
-    const R=base*(1+i*0.62), RY=R*0.42;
+    const step=st.planets.length>6?((3.5-1)/(st.planets.length-1)):0.62;
+    const R=base*(1+i*step), RY=R*0.42;
     ctx.beginPath();ctx.ellipse(cx,cy,R,RY,0,0,Math.PI*2);
     ctx.strokeStyle="rgba(120,170,230,.20)";ctx.lineWidth=0.6;ctx.stroke();
     const ang=st.id*0.9+i*2.1;
@@ -2285,12 +2298,12 @@ function renderInspector(){
   const pls=s.planets||[];
   const hh=sim.histHold&&sim.histHold[HI(T)];
   $("i-pl").innerHTML=pls.map((q,i)=>{
-    const hi=hh?hh[focusStar*6+i]:255;
+    const hi=hh?hh[focusStar*8+i]:255;
     const hc=(hi!==255&&hi!=null&&sim.civs[hi])?sim.civs[hi].color:"#2a3546";
     const hn=(hi!==255&&hi!=null&&sim.civs[hi])?sim.civs[hi].short:"无主";
     return `<div class="pl ${i===s.site?"site":""}">
       <span class="o" style="background:${hc}"></span>
-      <span class="n">${ROMAN[i]}</span><span class="t">${q.type}</span>
+      <span class="n">${q.name||ROMAN[i]}</span><span class="t">${q.type}</span>
       <span class="a">${Math.round(q.hab*100)}%</span><span class="h">${hn}</span></div>`;
   }).join("");
   const evs=sim.events.filter(e=>e.star===focusStar&&e.t<=T).slice(-8).reverse();
@@ -2914,7 +2927,7 @@ if(Q.get("inv")){
       for(let i=0;i<N;i++){
         if(own[i]===255) continue;
         if(!(meta[own[i]]&&meta[own[i]].alive)) bad.deadOwner++;
-        if(hold[i*6+stars[i].site]!==own[i]) bad.holdMismatch++;
+        if(hold[i*8+stars[i].site]!==own[i]) bad.holdMismatch++;
       }
     }
     const own=r.histOwner[r.histOwner.length-1];
@@ -3059,7 +3072,7 @@ if(Q.get("selftest")){
     const hh=s.histHold[s.histHold.length-1];
     for(let i=0;i<s.uni.N;i++){
       const k=s.uni.stars[i].planets.length; let first=255,mm=0;
-      for(let j=0;j<k;j++){ const o=hh[i*6+j]; if(o===255) continue; if(first===255) first=o; else if(o!==first) mm=1; }
+      for(let j=0;j<k;j++){ const o=hh[i*8+j]; if(o===255) continue; if(first===255) first=o; else if(o!==first) mm=1; }
       if(mm) mixed++;
     }
     lines.push(`seed ${sd}: ${ms}ms N=${s.uni.N} mixed=${mixed} ev=${s.events.length} claimed=${claimed} alive=${alive.length} chk=${hs.toString(16)} `+
