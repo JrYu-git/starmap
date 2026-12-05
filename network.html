@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>星图 · 推演台 v0.7.7</title>
-<!-- v0.7.7 · 2026-12-05 · 基线 archive/network-v0.7.6-2026-12-05.html -->
+<title>星图 · 推演台 v0.7.8</title>
+<!-- v0.7.8 · 2026-12-05 · 基线 archive/network-v0.7.7-2026-12-05.html -->
 <style>
   :root{
     --ink:#e6ecf6;
@@ -1003,15 +1003,23 @@ function simulate(seed,nCivs,interventions){
       /* 扩张：只沿着边往外走 */
       const pExp=(0.045+0.0035*Math.min(c.n,14))*c.exp;
       if(rng()<pExp){
-        let best=-1,bestScore=1e9,bestU=-1;
+        let best=-1,bestU=-1;
+        const pool=[];
         for(const u of c.list){
           const hu=hops[u]; if(hu<0) continue;
           for(const e of adj[u]){
             if(owner[e.v]!==255) continue;
             const ruin=wasOwned[e.v]?1.15:0;   // 废墟优先回填
-            const sc=e.d*0.5+stars[e.v].cost*0.8+hu*0.5+(3.2-stars[e.v].value)*0.45-ruin+rng()*1.8;
-            if(sc<bestScore){bestScore=sc;best=e.v;bestU=u;}
+            const sc=Math.min(e.d,9)*0.35+stars[e.v].cost*0.8+hu*0.5+(3.2-stars[e.v].value)*0.45-ruin+rng()*1.8;
+            pool.push({v:e.v,sc,u});
           }
+        }
+        // 几何取次：多数时候拿最优，但会往下去——边陲才有机会被选中
+        if(pool.length){
+          pool.sort((x,y)=>x.sc-y.sc);
+          let idx=0;
+          while(idx<pool.length-1&&rng()<0.52) idx++;
+          best=pool[idx].v; bestU=pool[idx].u;
         }
         if(best>=0){
           const p=clamp(0.92-stars[best].cost*0.09-hops[bestU]*0.018+(wasOwned[best]?0.12:0),0.15,0.97);
@@ -1339,7 +1347,7 @@ function simulate(seed,nCivs,interventions){
   }
 
   const final=civs.map(c=>({...c}));
-  return {uni:g,civs:final,histOwner,histMeta,histPop,histWars,histFleets,histHold,events,seed,N:nCivs,archIdx};
+  return {uni:g,civs:final,histOwner,histMeta,histPop,histWars,histFleets,histHold,events,seed,N:nCivs,archIdx,wasOwnedFinal:Array.from(wasOwned)};
 }
 
 function declareWar(a,b,t,ev,rel,atWar,warStart,civs,rng){
@@ -1792,8 +1800,9 @@ function drawStars(now){
         ctx.globalAlpha=a*1.0;
         ctx.fillStyle=c.color;
       }else{
-        ctx.globalAlpha=a*0.42;
-        ctx.fillStyle="#93aac8";
+        const v=clamp(st.value/2.6,0,1);        // 贫瘠的星系本来就没人去
+        ctx.globalAlpha=a*(0.10+v*0.40);
+        ctx.fillStyle=v>0.35?"#93aac8":"#5d6f88";
       }
       ctx.beginPath();ctx.arc(o.x,o.y,rr,0,7);ctx.fill();
     }
@@ -2935,8 +2944,45 @@ if(Q.get("audit")){
     }
   }
   const kinds={}; for(const e of s.events) kinds[e.k]=(kinds[e.k]||0)+1;
+  let never=0; const dead=[];
+  for(let i=0;i<N;i++) if(!s.wasOwnedFinal[i]){
+    never++;
+    let md=1e9;
+    for(let j=0;j<N;j++) if(s.wasOwnedFinal[j]) md=Math.min(md,s.uni.dist[i*N+j]);
+    dead.push({i,deg:s.uni.adj[i].length,md:+md.toFixed(1),val:+s.uni.stars[i].value.toFixed(2),r:+s.uni.stars[i].r0.toFixed(1)});
+  }
+  dead.sort((x,y)=>x.md-y.md);
   $("diag").textContent=JSON.stringify({
+    neverOwned:never,
     fill:[at(0.1),at(0.25),at(0.5),at(0.75),at(1)],
+    graph:(function(){
+      const g=s.uni, N2=g.N, adj=g.adj;
+      const comp=new Int16Array(N2).fill(-1); let nc=0; const sizes=[];
+      for(let i=0;i<N2;i++){
+        if(comp[i]>=0) continue;
+        const q=[i]; comp[i]=nc; let sz=0;
+        for(let k=0;k<q.length;k++){ sz++; for(const e of adj[q[k]]) if(comp[e.v]<0){comp[e.v]=nc;q.push(e.v);} }
+        sizes.push(sz); nc++;
+      }
+      let longEdges=0, maxD=0;
+      for(const e of g.edges){ if(e.d>7.3){longEdges++; maxD=Math.max(maxD,e.d);} }
+      return {components:nc, sizes:sizes.slice(0,6), longEdges, maxD:+maxD.toFixed(1), edges:g.edges.length};
+    })(),
+    probe:(function(){
+      const o=s.histOwner[s.histOwner.length-1];
+      const out=[];
+      for(const d of dead.slice(0,3)){
+        const i=d.i, nb=s.uni.adj[i].map(e=>e.v);
+        const ownedNb=nb.filter(j=>o[j]!==255);
+        out.push({i, deg:nb.length, ownedNb:ownedNb.length,
+          owners:ownedNb.slice(0,3).map(j=>o[j]),
+          inList:ownedNb.slice(0,3).map(j=>{
+            const c=s.civs[o[j]]; return c?c.list.includes(i):null;
+          }),
+          edgeToOwned:ownedNb.slice(0,3).map(j=>s.uni.adj[j].some(e=>e.v===i))});
+      }
+      return out;
+    })(),
     gained, lost, col:kinds.col||0, abandon:kinds.abandon||0,
     dissolve:kinds.dissolve||0, die:kinds.die||0, alive:s.civs.filter(c=>c.alive).length
   });
