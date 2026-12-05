@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>星图 · 推演台 v0.8.12</title>
-<!-- v0.8.12 · 2026-12-05 · 基线 archive/network-v0.8.11-2026-12-05.html -->
+<title>星图 · 推演台 v0.8.13</title>
+<!-- v0.8.13 · 2026-12-05 · 基线 archive/network-v0.8.12-2026-12-05.html -->
 <style>
   :root{
     --ink:#e6ecf6;
@@ -2645,10 +2645,18 @@ function drawPowerChart(){
   const cv=$("pchart"); if(!cv||!pbase) return;
   const ctx2=cv.getContext("2d"), W=cv.width, H=cv.height;
   ctx2.clearRect(0,0,W,H);
-  ctx2.drawImage(pbase,0,0);
   const x=T/N_TICKS*W;
+  // 只画到「现在」为止——未来还没发生
+  if(x>=1) ctx2.drawImage(pbase,0,0,Math.max(1,x),H,0,0,Math.max(1,x),H);
   ctx2.strokeStyle="rgba(255,255,255,.28)"; ctx2.lineWidth=1;
   ctx2.beginPath(); ctx2.moveTo(x,0); ctx2.lineTo(x,H); ctx2.stroke();
+  if(x<3){
+    ctx2.fillStyle="rgba(93,112,137,.55)";
+    ctx2.font="20px ui-monospace,monospace";
+    ctx2.textAlign="center";
+    ctx2.fillText("还没有历史",W/2,H/2+7);
+    ctx2.textAlign="left";
+  }
 }
 
 function syncUI(){
