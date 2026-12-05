@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>星图 · 推演台 v0.8.10</title>
-<!-- v0.8.10 · 2026-12-05 · 基线 archive/network-v0.8.9-2026-12-05.html -->
+<title>星图 · 推演台 v0.8.11</title>
+<!-- v0.8.11 · 2026-12-05 · 基线 archive/network-v0.8.10-2026-12-05.html -->
 <style>
   :root{
     --ink:#e6ecf6;
@@ -616,20 +616,28 @@ function buildGraph(seed){
    ══════════════════════════════════════════════════════════════════ */
 const ARCH=[
  {name:"索拉里安议会",short:"索拉里安",color:"#66d9ff",exp:.55,aggr:.22,tech:1.00,
+  alts:[["日冕议席","日冕"],["环日同盟","环日"]],
   desc:"源自旧地球的联邦，重工程与档案，扩张有条理。"},
  {name:"赫拉肯氏族",short:"赫拉肯",color:"#ff6b5e",exp:.42,aggr:.82,tech:.86,
+  alts:[["铁颚部族","铁颚"],["裂骨氏族","裂骨"]],
   desc:"以血誓维系的战士氏族，把殖民船当战船用。"},
  {name:"铁砧联合体",short:"铁砧",color:"#ffb347",exp:.78,aggr:.45,tech:1.00,
+  alts:[["锻造工会","锻造"],["锤与砧公约","锤砧"]],
   desc:"矿业公会联盟，扩张像采掘一样有节奏。"},
  {name:"昴宿合唱团",short:"昴宿",color:"#b98bff",exp:.52,aggr:.10,tech:1.14,
+  alts:[["七星圣咏","七星"],["星歌团","星歌"]],
   desc:"以共鸣通讯相连的意识群体，从不首先开火。"},
  {name:"织网者",short:"织网者",color:"#5ce0a8",exp:.36,aggr:.20,tech:1.26,
+  alts:[["丝网修会","丝网"],["经纬者","经纬"]],
   desc:"寿命以千年计，耐心到了近乎冷酷的地步。"},
  {name:"流亡舰队",short:"流亡者",color:"#ff7ac6",exp:.92,aggr:.34,tech:.90,
+  alts:[["无岸船团","无岸"],["最后的航队","末航"]],
   desc:"没有母星的世代船队，落在哪里就算哪里。"},
  {name:"烛火教团",short:"烛火",color:"#ffd76b",exp:.30,aggr:.52,tech:.94,
+  alts:[["守灯人","守灯"],["长明修会","长明"]],
   desc:"把恒星当作圣所，会为信仰发动战争。"},
  {name:"回声",short:"回声",color:"#9fd0ff",exp:.46,aggr:.40,tech:1.34,
+  alts:[["残响","残响"],["第二次回音","回音"]],
   desc:"被留下的机器文明，仍在执行一份失效的指令。"}
 ];
 
@@ -657,6 +665,7 @@ function genName(key,used){
    3. 推演引擎（确定性：同 seed + 同干预 ⇒ 同历史）
    ══════════════════════════════════════════════════════════════════ */
 let N_TICKS=4000, STRIDE=1;
+const MAXCIV=12;                   // 文明上限（含分离与造反出来的）
 const YPT=1, Y0=2183;
 const yearOf=t=>Y0+t*YPT;
 
@@ -887,7 +896,8 @@ function simulate(seed,nCivs,interventions){
 
   homes.forEach((si,i)=>{
     const a=ARCH[archIdx[i]];
-    civs.push({id:i,name:a.name,short:a.short,color:a.color,arch:a,
+    const nmSel=(a.alts&&rng()<0.62)?a.alts[Math.floor(rng()*a.alts.length)]:[a.name,a.short];
+    civs.push({id:i,name:nmSel[0],short:nmSel[1],color:a.color,arch:a,
       tech:1+rng()*0.3,exp:a.exp*(0.85+rng()*0.3),aggr:a.aggr*(0.85+rng()*0.3),
       list:[si],capital:si,hq:si,n:1,pop:1,alive:true,wars:0,wary:0,peak:1,founded:0,deadAt:-1,
       fleets:[{at:si,mov:null,str:1.3}]});
@@ -898,19 +908,39 @@ function simulate(seed,nCivs,interventions){
   const named=new Set();
   for(const st of stars) st.given=null;
 
+  const NHEAD=["灰烬","赤旗","霜原","深空","静默","铁锈","北境","晨星","无旗","烧过的","最后","第九","第二","归乡","不眠","血誓","空港","半途"];
+  const NTAIL=["议会","氏族","同盟","军团","教团","联合体","公社","汗国","公国","共和国","行会","修会","阵线","委员会","舰队","流民"];
+  const PLACE_SUF=["的遗民","残部","起义军","守军","流亡者","旧部"];
+  const EXTRA_COLORS=["#c9a227","#7fbf7f","#d98cc0","#6fa8dc","#e0713f","#9d7bd8","#5fd0c6","#c96a6a","#a8c84a","#8aa0ff","#e0b060","#8fd0a0"];
+  const usedNames=new Set();
+  const pickColor=()=>{
+    const used=new Set(civs.map(c=>c.color));
+    for(const col of EXTRA_COLORS) if(!used.has(col)) return col;
+    return EXTRA_COLORS[Math.floor(rng()*EXTRA_COLORS.length)];
+  };
+  const genCivName=(at)=>{
+    for(let k=0;k<50;k++){
+      const nm = (rng()<0.09&&at!=null)
+        ? nameOf(at)+PLACE_SUF[Math.floor(rng()*PLACE_SUF.length)]
+        : NHEAD[Math.floor(rng()*NHEAD.length)]+NTAIL[Math.floor(rng()*NTAIL.length)];
+      if(!usedNames.has(nm)){ usedNames.add(nm); return nm; }
+    }
+    return "无名者";
+  };
+
   const rel=[],met=[],atWar=[],warStart=[],warFlip=[],warStreak=[],warBreakBy=[],warBreakT=[];
   const pendingMyth=[];
   let miCount=0;               // 观测者出手的次数
   const pendingDoubt=[];
-  for(let i=0;i<8;i++){
-    rel.push(new Float32Array(8).fill(0.5));
-    met.push(new Uint8Array(8));
-    atWar.push(new Uint8Array(8));
-    warStart.push(new Int16Array(8).fill(-1));
-    warFlip.push(new Int16Array(8).fill(-1));
-    warStreak.push(new Array(8).fill(null));
-    warBreakBy.push(new Int16Array(8).fill(-1));
-    warBreakT.push(new Int16Array(8).fill(-1));
+  for(let i=0;i<MAXCIV;i++){
+    rel.push(new Float32Array(MAXCIV).fill(0.5));
+    met.push(new Uint8Array(MAXCIV));
+    atWar.push(new Uint8Array(MAXCIV));
+    warStart.push(new Int16Array(MAXCIV).fill(-1));
+    warFlip.push(new Int16Array(MAXCIV).fill(-1));
+    warStreak.push(new Array(MAXCIV).fill(null));
+    warBreakBy.push(new Int16Array(MAXCIV).fill(-1));
+    warBreakT.push(new Int16Array(MAXCIV).fill(-1));
   }
 
   const events=[];
@@ -919,7 +949,7 @@ function simulate(seed,nCivs,interventions){
   const ev=(k,t,d)=>{ d.k=k; d.t=t; if(t===ivTick) d.iv=1; events.push(d); };
   const stamp=()=>{
     histMeta.push(civs.map(c=>({alive:c.alive,tech:c.tech,n:c.n,pop:c.pop,wars:c.wars,cap:c.capital})));
-    let w=0; for(let i=0;i<8;i++)for(let j=i+1;j<8;j++) if(atWar[i][j]) w++;
+    let w=0; for(let i=0;i<MAXCIV;i++)for(let j=i+1;j<MAXCIV;j++) if(atWar[i][j]) w++;
     histWars.push(w);
   };
   const snap=()=>{
@@ -979,6 +1009,22 @@ function simulate(seed,nCivs,interventions){
     hold[node*8+cand]=atk.id;
     setOwner(node);
     return {planet:cand,flipped:before!==owner[node]&&owner[node]===atk.id};
+  }
+
+  /* 造一个新势力：分离出来的、或者造反起家的 */
+  function spawnCiv(at,parent,kind,t){
+    if(civs.length>=MAXCIV) return -1;
+    const id=civs.length, nm=genCivName(at);
+    const base=parent||{tech:2,exp:0.5,aggr:0.4,arch:ARCH[0]};
+    civs.push({id,name:nm,short:nm,color:pickColor(),arch:base.arch,
+      tech:Math.max(1,base.tech*(0.72+rng()*0.18)),
+      exp:clamp(base.exp*(0.75+rng()*0.55),0.2,1),
+      aggr:clamp(base.aggr*0.7+0.28+rng()*0.3,0,1),
+      list:[at],capital:at,hq:at,n:1,pop:pop[at],alive:true,wars:0,wary:0,peak:1,
+      founded:t,deadAt:-1,fleets:[{at,mov:null,str:kind==="rebel"?"1.15":1.0}]});
+    owner[at]=id;
+    for(let j=0;j<stars[at].planets.length;j++) hold[at*8+j]=id;
+    return id;
   }
 
   /* 不同文明会给出不同的解释：科技高的写成观测记录，低的写成神话 */
@@ -1079,7 +1125,7 @@ function simulate(seed,nCivs,interventions){
       if(iv.type==="seed"&&!taken(iv.star)&&!stars[iv.star].dead){
         const a=ARCH[iv.arch%ARCH.length];
         const id=civs.length;
-        if(id<8){
+        if(id<MAXCIV){
           civs.push({id,name:a.name,short:a.short,color:a.color,arch:a,
             tech:Math.max(1.2,civs.reduce((m,c)=>Math.max(m,c.tech),0)*0.55),
             exp:a.exp,aggr:a.aggr,list:[iv.star],capital:iv.star,hq:iv.star,n:1,pop:0.6,
@@ -1231,10 +1277,22 @@ function simulate(seed,nCivs,interventions){
       const hh2=oc.hops?oc.hops[i]:0;
       unrest[i]*=0.9875;                       // 一代人大约消退一半
       if(hh2<0) unrest[i]=Math.min(1,unrest[i]+0.004);
-      if(age[i]>2&&unrest[i]>0.74&&rng()<(unrest[i]-0.72)*2.2){
+      if(age[i]>2&&unrest[i]>0.74&&rng()<(unrest[i]-0.72)*1.5){
         const old=prevOwner[i];
-        const back=(old>=0&&civs[old]&&civs[old].alive&&rng()<0.45)?old:255;
         const from=civs[owner[i]]; if(!from) continue;
+        const roll=rng();
+        // 四分之一的时候，起义会自己立一个新势力
+        if(roll<0.25&&civs.length<MAXCIV){
+          from.list=from.list.filter(x=>x!==i); from.n=from.list.length;
+          unrest[i]=0.2;
+          const nid=spawnCiv(i,from,"rebel",t);
+          if(nid>=0){
+            ev("revolt",t,{civ:from.id,star:i,
+              txt:`<b>${nameOf(i)}</b> 的驻军被赶了出去。起义者自称 <b>${civs[nid].name}</b>，旗子是烧过的布做的。`});
+          }
+          continue;
+        }
+        const back=(old>=0&&civs[old]&&civs[old].alive&&roll<0.7)?old:255;
         from.list=from.list.filter(x=>x!==i); from.n=from.list.length;
         owner[i]=back;
         if(back>=0){
@@ -1397,7 +1455,7 @@ function simulate(seed,nCivs,interventions){
     }
 
     /* ── 停战 ── */
-    for(let a=0;a<8;a++)for(let b=a+1;b<8;b++){
+    for(let a=0;a<MAXCIV;a++)for(let b=a+1;b<MAXCIV;b++){
       if(!atWar[a][b]) continue;
       const A=civs[a],B=civs[b];
       if(!A||!B||!A.alive||!B.alive){ atWar[a][b]=0; continue; }
@@ -1541,7 +1599,7 @@ function simulate(seed,nCivs,interventions){
               ev("die",t,{civ:def.id,star:f.at,
                 txt:`<b>${def.short}</b> 灭亡。最后一条信号来自 ${nameOf(f.at)}。`});
               inherit(def,t);
-              for(let k=0;k<8;k++) if(k!==c.id) atWar[Math.min(k,c.id)][Math.max(k,c.id)]=0;
+              for(let k=0;k<MAXCIV;k++) if(k!==c.id) atWar[Math.min(k,c.id)][Math.max(k,c.id)]=0;
             }else{
               const cc=cutCount(def);
               if(cc.n>=2){
@@ -1584,25 +1642,15 @@ function simulate(seed,nCivs,interventions){
 
     /* ── 分裂 ── */
     for(const c of civs){
-      if(!c.alive||c.n<6||civs.length>=8) continue;
+      if(!c.alive||c.n<6||civs.length>=MAXCIV) continue;
       if(rng()>0.0012) continue;
       const far=c.list.slice().sort((x,y)=>(c.hops?c.hops[y]:0)-(c.hops?c.hops[x]:0))[0];
       if(!far||far===c.capital) continue;
-      const used=new Set(civs.map(x=>x.arch));
-      const free=ARCH.filter(x=>!used.has(x));
-      const a=free.length?free[Math.floor(rng()*free.length)]
-        :{name:c.arch.name+"·分离派",short:c.arch.short+"·分离派",color:c.color,
-          exp:c.arch.exp,aggr:c.arch.aggr,tech:c.arch.tech,desc:c.arch.desc};
-      const id=civs.length;
-      civs.push({id,name:a.name,short:a.short,color:a.color,arch:a,
-        tech:c.tech*0.85,exp:a.exp,aggr:a.aggr,list:[far],capital:far,hq:far,n:1,pop:pop[far],
-        alive:true,wars:0,wary:0,peak:1,founded:t,deadAt:-1,
-        fleets:[{at:far,mov:null,str:1.0}]});
       c.list=c.list.filter(x=>x!==far); c.n=c.list.length;
-      owner[far]=id;
-      for(let j=0;j<stars[far].planets.length;j++) hold[far*8+j]=id;
+      const id=spawnCiv(far,c,"secede",t);
+      if(id<0) continue;
       ev("secede",t,{civ:id,civ2:c.id,star:far,
-        txt:`<b>${nameOf(far)}</b> 宣布脱离 <b>${c.short}</b>，自称 <b>${a.name}</b>。`});
+        txt:`<b>${nameOf(far)}</b> 宣布脱离 <b>${c.short}</b>，自称 <b>${civs[id].name}</b>。`});
     }
 
     /* ── 纪事 ── */
@@ -1610,14 +1658,14 @@ function simulate(seed,nCivs,interventions){
       const alive=civs.filter(c=>c.alive).sort((x,y)=>y.n-x.n);
       if(alive.length){
         const lead=alive[0], second=alive[1];
-        let wc=0; for(let i=0;i<8;i++)for(let j=i+1;j<8;j++) if(atWar[i][j]) wc++;
+        let wc=0; for(let i=0;i<MAXCIV;i++)for(let j=i+1;j<MAXCIV;j++) if(atWar[i][j]) wc++;
         const tail=wc>0?`${wc} 条战线同时燃烧。`:(rng()<0.5?"星海安静得反常。":"没有一份档案记得和平是怎么维持的。");
         ev("era",t,{civ:lead.id,
           txt:`<b>${lead.short}</b> 以 ${lead.n} 处据点居首${second?`，<b>${second.short}</b> 紧随其后（${second.n} 处）`:""}。${tail}`});
       }
     }
     if(t%45===0&&rng()<0.8){
-      const alive=civs.filter(c=>c.alive);
+      const alive=civs.filter(c=>c.alive&&c.list.length>0);
       if(alive.length){
         const c=alive[Math.floor(rng()*alive.length)];
         const si=c.list[Math.floor(rng()*c.list.length)];
@@ -1637,7 +1685,7 @@ function simulate(seed,nCivs,interventions){
     for(const c of civs){
       if(!c.alive){ c.wars=0; c.n=0; for(let i=0;i<N;i++) if(owner[i]===c.id) owner[i]=255; continue; }
       let wc=0;
-      for(let k=0;k<8;k++){
+      for(let k=0;k<MAXCIV;k++){
         if(k===c.id||!civs[k]||!civs[k].alive) continue;
         const x=Math.min(c.id,k), y=Math.max(c.id,k);
         if(atWar[x][y]) wc++;
@@ -2590,7 +2638,7 @@ function syncUI(){
   const yr=yearOf(T);
   $("year").textContent=yr;
   const own=sim.histOwner[HI(T)];
-  let claimed=0; const perCiv=new Array(8).fill(0);
+  let claimed=0; const perCiv=new Array(MAXCIV).fill(0);
   for(let i=0;i<own.length;i++) if(own[i]!==255){claimed++;perCiv[own[i]]++;}
   const meta=sim.histMeta[HI(T)]||[];
   let alive=0; for(const m of meta) if(m.alive) alive++;
@@ -3524,7 +3572,7 @@ if(Q.get("batch")){
     const r=simulate(sd,5,[]);
     const meta=r.histMeta;
     const traj=[];
-    for(let c=0;c<8;c++){
+    for(let c=0;c<MAXCIV;c++){
       const tr=[];
       for(let t=0;t<meta.length;t++) tr.push(meta[t][c]?(meta[t][c].alive?meta[t][c].n:0):-1);
       traj.push(tr);
