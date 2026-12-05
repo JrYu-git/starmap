@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>星图 · 推演台 v0.8.5</title>
-<!-- v0.8.5 · 2026-12-05 · 基线 archive/network-v0.8.4-2026-12-05.html -->
+<title>星图 · 推演台 v0.8.6</title>
+<!-- v0.8.6 · 2026-12-05 · 基线 archive/network-v0.8.5-2026-12-05.html -->
 <style>
   :root{
     --ink:#e6ecf6;
@@ -95,6 +95,19 @@
     display:none;flex-direction:column;z-index:20}
   #mipanel.on{display:flex}
   #mipanel #milist{overflow-y:auto;padding:2px 8px 8px;scrollbar-width:thin}
+  #micmp{margin:2px 9px 6px;padding:4px 0;font-size:9.5px;letter-spacing:.08em;
+    color:#8d7d4a;border:1px solid rgba(255,215,107,.16);border-radius:3px;
+    text-align:center;cursor:pointer}
+  #micmp:hover{color:#ffd76b;border-color:rgba(255,215,107,.4);background:rgba(255,215,107,.05)}
+  #micmp.on{color:#ffd76b;border-color:rgba(255,215,107,.42);background:rgba(255,215,107,.07)}
+  #cmptable{display:none;padding:0 9px 10px;font-size:10.5px}
+  #cmptable.on{display:block}
+  #cmptable .row{display:flex;justify-content:space-between;padding:3px 0;
+    border-bottom:1px solid rgba(255,255,255,.04);font-family:ui-monospace,monospace}
+  #cmptable .lbl{color:#5d7089;font-family:inherit}
+  #cmptable .a{color:#ffd76b;min-width:46px;text-align:right}
+  #cmptable .b{color:#7f96b5;min-width:46px;text-align:right}
+  #cmptable .diff{margin-top:7px;color:#9d8f62;line-height:1.6;font-size:10px}
   #mipanel .mi{display:flex;gap:7px;align-items:baseline;padding:5px 0;
     border-bottom:1px solid rgba(255,255,255,.04);font-size:10.5px;line-height:1.5}
   #mipanel .mi .y{font-family:ui-monospace,monospace;color:#8d7d4a;min-width:36px}
@@ -267,6 +280,8 @@
 
   <div id="mipanel" class="panel">
     <div class="cap"><span>◈ 天意</span><span id="micount"></span></div>
+    <div id="micmp">对比：没有你的那条历史</div>
+    <div id="cmptable"></div>
     <div id="milist"></div>
   </div>
 
@@ -1632,6 +1647,25 @@ function build(){
 }
 const MI_NAME={nova:"超新星",rock:"小行星",plague:"大瘟疫",techfail:"技术失效",dark:"恒星熄灭",madness:"集体疯狂"};
 
+let baseSim=null, baseKey="", cmpOn=false;
+function statsAt(simObj,t){
+  const k=HI(t);
+  const own=simObj.histOwner[k];
+  let claimed=0; for(let i=0;i<own.length;i++) if(own[i]!==255) claimed++;
+  const meta=simObj.histMeta[k];
+  let alive=0; for(const m of meta) if(m.alive) alive++;
+  return {claimed,alive,wars:simObj.histWars[k]||0};
+}
+function toggleCmp(){
+  if(!interventions.length) return;
+  cmpOn=!cmpOn;
+  if(cmpOn&&(!baseSim||baseKey!==SEED+":"+NCIV)){
+    baseSim=simulate(SEED,NCIV,[]);
+    baseKey=SEED+":"+NCIV;
+  }
+  renderMiraclePanel();
+}
+
 function renderMiraclePanel(){
   const ms=interventions.filter(iv=>iv.type==="miracle");
   const box=$("mipanel");
@@ -1645,6 +1679,23 @@ function renderMiraclePanel(){
   }).join("");
   $("mimarks").innerHTML=ms.map(iv=>
     `<i style="left:${(iv.t/N_TICKS*100).toFixed(2)}%"></i>`).join("");
+
+  $("micmp").classList.toggle("on",cmpOn);
+  const tb=$("cmptable");
+  if(cmpOn&&baseSim){
+    const a=statsAt(sim,T), b=statsAt(baseSim,T);
+    const d=[];
+    if(a.alive!==b.alive) d.push(`文明 ${a.alive>b.alive?"多":"少"} ${Math.abs(a.alive-b.alive)} 个`);
+    if(a.claimed!==b.claimed) d.push(`殖民地 ${a.claimed>b.claimed?"多":"少"} ${Math.abs(a.claimed-b.claimed)} 处`);
+    if(a.wars!==b.wars) d.push(`战火 ${a.wars>b.wars?"多":"少"} ${Math.abs(a.wars-b.wars)} 处`);
+    tb.className="on";
+    tb.innerHTML=
+      `<div class="row"><span class="lbl"></span><span class="a">有你</span><span class="b">没有</span></div>`+
+      `<div class="row"><span class="lbl">文明</span><span class="a">${a.alive}</span><span class="b">${b.alive}</span></div>`+
+      `<div class="row"><span class="lbl">殖民地</span><span class="a">${a.claimed}</span><span class="b">${b.claimed}</span></div>`+
+      `<div class="row"><span class="lbl">战火</span><span class="a">${a.wars}</span><span class="b">${b.wars}</span></div>`+
+      `<div class="diff">${d.length?"因为你："+d.join("、")+"。":"两条历史在这里还是一模一样。"}</div>`;
+  }else{ tb.className=""; tb.innerHTML=""; }
 }
 
 function rerun(keepT){
@@ -2611,6 +2662,7 @@ const miracleOf=kind=>{
   if(focusStar<0) return;
   applyIntervention({type:"miracle",kind,star:focusStar});
 };
+$("micmp").onclick=toggleCmp;
 $("mi-nova").onclick=()=>miracleOf("nova");
 $("mi-rock").onclick=()=>miracleOf("rock");
 $("mi-plague").onclick=()=>miracleOf("plague");
@@ -3182,6 +3234,7 @@ if(Q.get("mi")){
         $("mi-"+k).click();
       }
       if(Q.get("adv")){ const t2=Math.min(N_TICKS,T+(+Q.get("adv")||0)); T=t2; setTick(t2,true); }
+      if(Q.get("cmp")) setTimeout(()=>toggleCmp(),80);
       $("diag").textContent="MI_OK "+k+" T="+T;
     }catch(err){ $("diag").textContent="MI_FAIL "+err.message; }
   },300);
