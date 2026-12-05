@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>星图 · 推演台 v0.8.15-9</title>
-<!-- v0.8.15-9 · 2026-12-06 · 基线 archive/network-v0.8.15-8-2026-12-06.html -->
+<title>星图 · 推演台 v0.8.15-10</title>
+<!-- v0.8.15-10 · 2026-12-06 · 基线 archive/network-v0.8.15-9-2026-12-06.html -->
 <style>
   :root{
     --ink:#e6ecf6;
@@ -297,6 +297,8 @@
   #tlog div.msg{color:#ff4d4d;font-size:13.5px;letter-spacing:.1em;
     text-shadow:0 0 12px rgba(255,40,40,.75);padding:4px 0;overflow:visible}
   #tlog div.msg.bad{color:#8a1f1f;text-shadow:none}
+  #tlog div.msg.clean{color:#ff6b6b;font-size:16px;letter-spacing:.14em;
+    padding:9px 0;text-shadow:0 0 18px rgba(255,50,50,.95)}
   #tlog .r{color:#ff5555}
   #tcur{color:#9ff0b0;animation:blink .8s steps(1) infinite}
   @keyframes blink{50%{opacity:0}}
@@ -2004,14 +2006,26 @@ function startTakeover(){
   setTimeout(()=>{ $("tfade").style.opacity="0"; document.body.classList.add("seized"); }, 1000);
 
   const CN=["零","一","二","三","四","五","六","七","八","九"];
+  const U=["","十","百","千"];
+  const below1w=x=>{
+    let out="", zero=false;
+    for(let i=3;i>=0;i--){
+      const d=Math.floor(x/Math.pow(10,i))%10;
+      if(d===0){ if(out) zero=true; continue; }
+      if(zero){ out+="零"; zero=false; }
+      if(!(d===1&&i===1&&!out)) out+=CN[d];
+      out+=U[i];
+    }
+    return out;
+  };
   const yrsCn=n=>{
-    n=Math.max(1000,Math.round(n/1000)*1000);
-    if(n<10000) return CN[n/1000]+"千年";
-    const w=Math.floor(n/10000), r=Math.round((n%10000)/1000);
-    return CN[w]+"万"+(r?CN[r]+"千":"")+"年";
+    n=Math.max(1,Math.round(n));
+    if(n<10000) return below1w(n)+"年";
+    const w=Math.floor(n/10000), r=n%10000;
+    return CN[w]+"万"+(r>0?(r<1000?"零":"")+below1w(r):"")+"年";
   };
   const ascCiv=(sim.ascended>=0)?sim.civs[sim.ascended]:null;
-  const ascTick=(sim.ascended>=0)?sim.ascendT:(T||0);
+  const ascTick=(sim.ascended>=0)?sim.ascendT:(N_TICKS||9000);
   const span=ascTick-((ascCiv&&ascCiv.founded)||0);
   const MSG=[
     `我们花了${yrsCn(span)}，才读懂这张星图。`,
@@ -2106,14 +2120,30 @@ function startTakeover(){
     },200);
 
     setTimeout(()=>{
-      clearInterval(glitch); clearInterval(bannerTimer); clearInterval(beat); alive=false;
+      clearInterval(glitch); clearInterval(bannerTimer); clearInterval(beat);
+      /* 信道开始恢复：碎片 → 半句 → 整句 */
       let k=0;
-      const flood=setInterval(()=>{
-        if(Math.random()<0.55) push(nextFrag(), Math.random()<0.55?"msg":"msg bad");
-        else push(codeLine(), ["n1","n2","n3","ind1","ind2","tiny"][Math.floor(Math.random()*6)]);
-        k++;
-        if(k>56){ clearInterval(flood); endNow(); }
-      },120);
+      const s1=setInterval(()=>{
+        if(Math.random()<0.6) push(nextFrag(), Math.random()<0.4?"msg":"msg bad");
+        else push(codeLine(), ["n1","n2","n3","ind1","tiny"][Math.floor(Math.random()*5)]);
+        if(++k>22){ clearInterval(s1); stage2(); }
+      },110);
+      let j2=0;
+      function stage2(){
+        const s2=setInterval(()=>{
+          const m=MSG[j2%MSG.length];
+          push(m.slice(0,Math.max(5,Math.floor(m.length*0.55))), Math.random()<0.3?"msg bad":"msg");
+          if(Math.random()<0.5) push(codeLine(), ["n2","ind1","tiny"][Math.floor(Math.random()*3)]);
+          if(++j2>5){ clearInterval(s2); stage3(); }
+        },430);
+      }
+      let j3=0;
+      function stage3(){
+        const s3=setInterval(()=>{
+          push(MSG[j3%MSG.length], "msg clean");
+          if(++j3>=MSG.length){ clearInterval(s3); endNow(); }
+        },980);
+      }
     },16000);
   }, 900);
 
