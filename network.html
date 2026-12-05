@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>星图 · 推演台 v0.7.6</title>
-<!-- v0.7.6 · 2026-12-05 · 基线 archive/network-v0.7.5-2026-12-05.html -->
+<title>星图 · 推演台 v0.7.7</title>
+<!-- v0.7.7 · 2026-12-05 · 基线 archive/network-v0.7.6-2026-12-05.html -->
 <style>
   :root{
     --ink:#e6ecf6;
@@ -949,6 +949,7 @@ function simulate(seed,nCivs,interventions){
             alive:true,wars:0,wary:0,peak:1,founded:t,deadAt:-1,
             fleets:[{at:iv.star,mov:null,str:1.2}]});
           owner[iv.star]=id; pop[iv.star]=0.6; age[iv.star]=0;
+          for(let j=0;j<stars[iv.star].planets.length;j++) hold[iv.star*6+j]=id;
           ivTick=t;
           ev("secede",t,{civ:id,star:iv.star,txt:`<b>${a.name}</b> 在 ${nameOf(iv.star)} 出现——来路不明，档案里第一次记录。`});
         }
@@ -989,7 +990,9 @@ function simulate(seed,nCivs,interventions){
       for(let k=c.list.length-1;k>=0;k--){
         const si=c.list[k];
         if(pop[si]<0.05&&c.list.length>1){
-          owner[si]=255; c.list.splice(k,1);
+          owner[si]=255;
+          for(let j=0;j<stars[si].planets.length;j++) hold[si*6+j]=255;
+          c.list.splice(k,1);
           ev("abandon",t,{civ:c.id,star:si,
             txt:`${nameOf(si)} 补给断绝，守军撤走。`});
         }
@@ -1095,7 +1098,9 @@ function simulate(seed,nCivs,interventions){
         const dh=def.hops?def.hops[f.at]:0;
         const bx=Math.min(c.id,def.id), by=Math.max(c.id,def.id);
         const broken=(warBreakBy[bx][by]===c.id)&&(t-warBreakT[bx][by]<=55);
-        const garrison=(0.6+pop[f.at]*0.55+def.tech*0.42*(dh<0?0.7:1))*(broken?0.55:1);
+        // 背水一战：只剩几处据点时会死守
+        const lastStand=def.list.length<=3?1.7:(def.list.length<=5?1.3:1);
+        const garrison=(0.6+pop[f.at]*0.55+def.tech*0.42*(dh<0?0.7:1))*(broken?0.55:1)*lastStand;
         const bseed=((Math.imul(seed,2654435761))^(Math.imul(t,73856093))^(Math.imul(c.id,19349663))^(Math.imul(f.at,83492791)))>>>0;
         const rb=resolveBattle(bseed,f.str,garrison,false);
         if(rb.win>0){
@@ -1142,7 +1147,10 @@ function simulate(seed,nCivs,interventions){
                 const pr=clamp(0.10+(c.tech-def.tech)*0.14,0.03,0.55);
                 if(rng()<pr){
                   def.list=def.list.filter(x=>x!==si);
-                  if(rng()<0.55){ owner[si]=c.id; c.list.push(si); joined++; }
+                  if(rng()<0.55){
+                    owner[si]=c.id; c.list.push(si); joined++;
+                    for(let j=0;j<stars[si].planets.length;j++) hold[si*6+j]=c.id;
+                  }
                   else { owner[si]=255; for(let j=0;j<stars[si].planets.length;j++) hold[si*6+j]=255; }
                   fell++;
                 }
@@ -1154,7 +1162,7 @@ function simulate(seed,nCivs,interventions){
               }
               /* 解体：丢到只剩四分之一 */
               const aliveNow=civs.filter(x=>x.alive).length;
-              const dissFactor=aliveNow<=3?0.18:(aliveNow<=5?0.24:0.28);
+              const dissFactor=aliveNow<=2?0.10:(aliveNow<=4?0.18:0.26);
               if(def.list.length>0&&def.list.length<Math.max(2,def.peak*dissFactor)){
                 let taken=0, ruined=0;
                 for(const si of def.list){
@@ -1247,6 +1255,7 @@ function simulate(seed,nCivs,interventions){
         fleets:[{at:far,mov:null,str:1.0}]});
       c.list=c.list.filter(x=>x!==far); c.n=c.list.length;
       owner[far]=id;
+      for(let j=0;j<stars[far].planets.length;j++) hold[far*6+j]=id;
       ev("secede",t,{civ:id,civ2:c.id,star:far,
         txt:`<b>${nameOf(far)}</b> 宣布脱离 <b>${c.short}</b>，自称 <b>${a.name}</b>。`});
     }
@@ -2882,6 +2891,34 @@ if(Q.get("sel")!=null&&Q.get("sel")!==""){
   if(idx>=0&&idx<uni.N) selectStar(idx);
 }
 if(!Q.get("selftest")) requestAnimationFrame(t=>{lastT=t;frame(t);});
+
+/* 不变量检查：?inv=1 —— 每个 tick 校验状态自洽 */
+if(Q.get("inv")){
+  const out=[];
+  for(const sd of [3,7,11,19,42]){
+    const r=simulate(sd,5,[]);
+    const N=r.uni.N, stars=r.uni.stars;
+    const bad={deadOwner:0,nMismatch:0,holdMismatch:0,dup:0,orphan:0};
+    for(const frac of [0.1,0.35,0.6,0.85,1.0]){
+      const k=Math.min(r.histOwner.length-1,Math.floor(frac*r.histOwner.length));
+      const own=r.histOwner[k], hold=r.histHold[k], meta=r.histMeta[k];
+      for(let i=0;i<N;i++){
+        if(own[i]===255) continue;
+        if(!(meta[own[i]]&&meta[own[i]].alive)) bad.deadOwner++;
+        if(hold[i*6+stars[i].site]!==own[i]) bad.holdMismatch++;
+      }
+    }
+    const own=r.histOwner[r.histOwner.length-1];
+    for(const c of r.civs){
+      let n=0; for(let i=0;i<N;i++) if(own[i]===c.id) n++;
+      if(n!==c.n) bad.nMismatch++;
+      if(new Set(c.list).size!==c.list.length) bad.dup++;
+      for(const si of c.list) if(own[si]!==c.id) bad.orphan++;
+    }
+    out.push(`seed ${sd}: ${JSON.stringify(bad)}`);
+  }
+  $("diag").textContent=out.join("\n");
+}
 
 /* 审计：?audit=1 —— 看地图是不是在单调变空 */
 if(Q.get("audit")){
