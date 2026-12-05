@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>星图 · 推演台 v0.8.2</title>
-<!-- v0.8.2 · 2026-12-05 · 基线 archive/network-v0.8.1-2026-12-05.html -->
+<title>星图 · 推演台 v0.8.3</title>
+<!-- v0.8.3 · 2026-12-05 · 基线 archive/network-v0.8.2-2026-12-05.html -->
 <style>
   :root{
     --ink:#e6ecf6;
@@ -843,6 +843,7 @@ function simulate(seed,nCivs,interventions){
   for(const st of stars) st.given=null;
 
   const rel=[],met=[],atWar=[],warStart=[],warFlip=[],warStreak=[],warBreakBy=[],warBreakT=[];
+  const pendingMyth=[];
   for(let i=0;i<8;i++){
     rel.push(new Float32Array(8).fill(0.5));
     met.push(new Uint8Array(8));
@@ -922,6 +923,42 @@ function simulate(seed,nCivs,interventions){
     return {planet:cand,flipped:before!==owner[node]&&owner[node]===atk.id};
   }
 
+  /* 不同文明会给出不同的解释：科技高的写成观测记录，低的写成神话 */
+  function mythText(kind,c,star){
+    const nm=nameOf(star);
+    const rational=c.tech>6.5;
+    const M={
+      nova:rational
+        ? [`<b>${c.short}</b> 的天文台把那一夜归档为「无前兆坍缩，编号 ${String(star).padStart(3,"0")}」。档案里附了一句：此后再无信号。`,
+           `<b>${c.short}</b> 的教科书用三行字讲完了 ${nm}：一颗恒星，一次坍缩，一片灰。`]
+        : [`他们把 ${nm} 叫做「第二个月亮」——它比月亮还亮，然后永远没了。`,
+           `「天上少了一颗钉子。」这是 <b>${c.short}</b> 的孩子们听到的唯一解释。`,
+           `<b>${c.short}</b> 的祭司说，那颗星是被神收回去的，因为他们数错了祭品的数目。`],
+      rock:rational
+        ? [`<b>${c.short}</b> 的行星档案在那一行加了删除线：撞击，不可居住。`]
+        : [`<b>${c.short}</b> 管那颗被打碎的行星叫「灰球」，说是神在试自己的手劲。`,
+           `「我们本来是两颗星。」他们至今这么说。`],
+      plague:rational
+        ? [`<b>${c.short}</b> 把它记作「呼吸道病原体 B-7」，附了一张扩散曲线。曲线比任何故事都难看。`]
+        : [`他们把那场病叫做「白息」，说是神在数人头。`,
+           `<b>${c.short}</b> 的葬礼习俗从那年改了：不哭，只点一盏灯。`],
+      techfail:rational
+        ? [`<b>${c.short}</b> 的工程院留下一条批注：不是技术问题，是传承断了。`]
+        : [`「我们的祖父会造会飞的房子。」这是他们讲得最多的故事。`,
+           `<b>${c.short}</b> 把那个时代叫「会亮的时候」。`],
+      dark:rational
+        ? [`<b>${c.short}</b> 的地表站记录了「持续五十年的照度衰减」。最后一行没有写完。`]
+        : [`「第一颗星是被吃掉的。」他们的祭司这样说，没有人敢问被谁吃。`,
+           `<b>${c.short}</b> 的人不再看天。天是债主。`],
+      madness:rational
+        ? [`<b>${c.short}</b> 的社会档案写着「集体决策异常，持续二十年」，然后是一整页涂黑。`]
+        : [`「那年全城都在喊同一个名字。」`,
+           `<b>${c.short}</b> 的史书把那段时期叫做「对的那几年」，没有人知道对在哪。`]
+    };
+    const arr=M[kind]||[]; if(!arr.length) return null;
+    return arr[Math.floor(rng()*arr.length)];
+  }
+
   /* 遗产：文明消失后，最近的邻国收走它的档案 */
   function inherit(fromCiv,t){
     if(!fromCiv) return;
@@ -983,6 +1020,13 @@ function simulate(seed,nCivs,interventions){
       }
       if(iv.type==="miracle"&&iv.star!=null){
         const si=iv.star, st=stars[si];
+        const victim=(()=>{
+          if(owner[si]!==255) return owner[si];
+          let best=-1,bd=1e9;
+          for(const c of civs){ if(!c.alive) continue;
+            for(const q of c.list){ const d=g.dist[si*N+q]; if(d<bd){bd=d;best=c.id;} } }
+          return bd<=14?best:-1;
+        })();
         if(iv.kind==="nova"&&!st.dead){
           st.dead=true; st.deadAt=t; st.hab=0; st.value=0;
           for(let j=0;j<st.planets.length;j++) hold[si*8+j]=255;
@@ -1045,6 +1089,7 @@ function simulate(seed,nCivs,interventions){
               txt:`<b>${cv.short}</b> 的议会里，主张战争的那一派忽然占满了所有席位。${declared?`同一天，${declared} 份宣战书发了出去。`:"没有人可以宣战——他们被自己的边界困住了。"}`});
           }
         }
+        if(victim>=0) pendingMyth.push({at:t+45+Math.floor(rng()*35),civ:victim,star:si,kind:iv.kind});
         if(iv.kind==="rock"&&!st.dead){
           let bi=-1,bh=-1;
           for(let j=0;j<st.planets.length;j++) if(st.planets[j].hab>bh){bh=st.planets[j].hab;bi=j;}
@@ -1068,6 +1113,19 @@ function simulate(seed,nCivs,interventions){
           for(const si of c.list){const dd=g.dist[iv.star*N+si]; if(dd<bd){bd=dd;best=c.id;}}
         }
         if(best>=0){ ivTick=t; declareWar(a,best,t,ev,rel,atWar,warStart,civs,rng); }
+      }
+    }
+
+    /* ── 几百年后，他们开始解释 ── */
+    if(pendingMyth.length){
+      for(let k=pendingMyth.length-1;k>=0;k--){
+        const pm=pendingMyth[k];
+        if(t<pm.at) continue;
+        pendingMyth.splice(k,1);
+        const cv=pm.civ;
+        if(cv==null||!civs[cv]||!civs[cv].alive) continue;
+        const txt=mythText(pm.kind,civs[cv],pm.star);
+        if(txt) ev("myth",t,{civ:cv,star:pm.star,txt});
       }
     }
 
@@ -2406,8 +2464,10 @@ function renderInspector(){
   const own=sim.histOwner[HI(T)];
   const c=own[focusStar]!==255?sim.civs[own[focusStar]]:null;
   // 归属起始
-  let since=T;
-  while(since>0&&sim.histOwner[since-1][focusStar]===own[focusStar]) since--;
+  /* 历史是抽稀存的，索引必须夹在快照范围内——否则 T 一大就炸 */
+  let sinceIdx=Math.min(T,sim.histOwner.length-1);
+  while(sinceIdx>0&&sim.histOwner[sinceIdx-1][focusStar]===own[focusStar]) sinceIdx--;
+  const sinceTick=Math.min(T,sinceIdx*STRIDE);
   $("i-nm").textContent=s.zh||s.given||s.des;
   $("i-des").textContent=s.zh?s.des:(s.given?"殖民后命名 · "+s.des:"未编目");
   const kv=[
@@ -2418,7 +2478,7 @@ function renderInspector(){
     ["宜居",`${Math.round(s.hab*100)}%`],
     ["归属",c?`<span style="color:${c.color}">${c.name}</span>`:"无主"],
   ];
-  if(c) kv.push(["据有",T-since>0?`星历 ${yearOf(since)}`:"今年"]);
+  if(c) kv.push(["据有",T-sinceTick>0?`星历 ${yearOf(sinceTick)}`:"今年"]);
   kv.push(["航路",`${s.deg} 条`]);
   if(c){
     const h=hopsAt(c.id,T)[focusStar];
@@ -3042,7 +3102,8 @@ if(Q.get("mi")){
       const k=Q.get("mi");
       if(Q.get("star")!=null) selectStar(+Q.get("star"));
       $("mi-"+k).click();
-      $("diag").textContent="MI_OK "+k+" events="+sim.events.length;
+      if(Q.get("adv")){ const t2=Math.min(N_TICKS,T+(+Q.get("adv")||0)); T=t2; setTick(t2,true); }
+      $("diag").textContent="MI_OK "+k+" T="+T;
     }catch(err){ $("diag").textContent="MI_FAIL "+err.message; }
   },300);
 }
