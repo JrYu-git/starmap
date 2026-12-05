@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>星图 · 推演台 v0.8.4</title>
-<!-- v0.8.4 · 2026-12-05 · 基线 archive/network-v0.8.3-2026-12-05.html -->
+<title>星图 · 推演台 v0.8.5</title>
+<!-- v0.8.5 · 2026-12-05 · 基线 archive/network-v0.8.4-2026-12-05.html -->
 <style>
   :root{
     --ink:#e6ecf6;
@@ -87,6 +87,19 @@
   .tg.on{color:#0a1018;background:var(--accent);border-color:var(--accent)}
 
   /* ---------- 时间轴 ---------- */
+  .scrubwrap{position:relative;flex:1;display:flex;align-items:center}
+  #mimarks{position:absolute;left:0;right:0;top:-7px;height:7px;pointer-events:none}
+  #mimarks i{position:absolute;width:2px;height:7px;background:#ffd76b;opacity:.85;
+    transform:translateX(-1px);box-shadow:0 0 4px rgba(255,215,107,.55)}
+  #mipanel{position:fixed;left:284px;bottom:84px;width:238px;max-height:200px;
+    display:none;flex-direction:column;z-index:20}
+  #mipanel.on{display:flex}
+  #mipanel #milist{overflow-y:auto;padding:2px 8px 8px;scrollbar-width:thin}
+  #mipanel .mi{display:flex;gap:7px;align-items:baseline;padding:5px 0;
+    border-bottom:1px solid rgba(255,255,255,.04);font-size:10.5px;line-height:1.5}
+  #mipanel .mi .y{font-family:ui-monospace,monospace;color:#8d7d4a;min-width:36px}
+  #mipanel .mi .k{color:#ffd76b}
+  #mipanel .mi .s{color:#cfe0f4;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   #time{grid-area:3/2;align-self:end;padding:11px 14px 12px;display:flex;align-items:center;gap:12px}
   .transport{display:flex;gap:2px}
   .tb{width:26px;height:26px;display:grid;place-items:center;border:1px solid transparent;
@@ -252,6 +265,11 @@
     <div class="toggles" id="toggles"></div>
   </div>
 
+  <div id="mipanel" class="panel">
+    <div class="cap"><span>◈ 天意</span><span id="micount"></span></div>
+    <div id="milist"></div>
+  </div>
+
   <div id="time" class="panel">
     <div class="transport">
       <button class="tb" id="btn-start" title="回到起点">⏮</button>
@@ -260,7 +278,10 @@
       <button class="tb" id="btn-next" title="下一步">▶</button>
       <button class="tb" id="btn-end" title="推到末页">⏭</button>
     </div>
-    <input type="range" id="scrub" min="0" max="1400" value="0" step="1">
+    <div class="scrubwrap">
+      <input type="range" id="scrub" min="0" max="1400" value="0" step="1">
+      <div id="mimarks"></div>
+    </div>
     <div class="spd">
       <span id="spdval"></span>
       <input type="range" id="spd" min="0" max="1000" value="667" step="1">
@@ -1594,6 +1615,12 @@ function build(){
     const e=sim.events[k];
     if(e.star!=null&&e.star>=0&&e.star<uni.N) sim.evByStar[e.star].push(k);
   }
+  for(const st of uni.stars) st.miracle=null;
+  for(const iv of interventions){
+    if(iv.type!=="miracle"||iv.star==null) continue;
+    const st=uni.stars[iv.star]; if(st) st.miracle=iv.kind;
+  }
+  renderMiraclePanel();
   sim.scars=[];
   for(const e of sim.events){
     if(e.k!=="battle"||e.star==null) continue;
@@ -1603,6 +1630,23 @@ function build(){
   buildSprites();
   setTick(T,true);
 }
+const MI_NAME={nova:"超新星",rock:"小行星",plague:"大瘟疫",techfail:"技术失效",dark:"恒星熄灭",madness:"集体疯狂"};
+
+function renderMiraclePanel(){
+  const ms=interventions.filter(iv=>iv.type==="miracle");
+  const box=$("mipanel");
+  if(!ms.length){ box.classList.remove("on"); $("mimarks").innerHTML=""; return; }
+  box.classList.add("on");
+  $("micount").textContent=ms.length+" 次";
+  $("milist").innerHTML=ms.slice().sort((x,y)=>x.t-y.t).reverse().map(iv=>{
+    const st=uni.stars[iv.star]; const nm=st?(st.zh||st.given||st.des):"";
+    return `<div class="mi"><span class="y">${yearOf(iv.t)}</span>`+
+      `<span class="k">${MI_NAME[iv.kind]||"天意"}</span><span class="s">${nm}</span></div>`;
+  }).join("");
+  $("mimarks").innerHTML=ms.map(iv=>
+    `<i style="left:${(iv.t/N_TICKS*100).toFixed(2)}%"></i>`).join("");
+}
+
 function rerun(keepT){
   const t=T; build(); if(keepT){T=-1;setTick(t,true);}
 }
@@ -2006,6 +2050,11 @@ function drawStars(now){
     const dimmed=selCiv>=0&&own[o.i]!==255&&own[o.i]!==selCiv;
     const fade=clamp(1.25-(o.z-cam.dist)/300,0.25,1);
     const a=(dimmed?0.2:1)*fade;
+    if(st.miracle){
+      ctx.globalAlpha=a*0.55;
+      ctx.strokeStyle="#ffd76b"; ctx.lineWidth=0.9;
+      ctx.beginPath(); ctx.arc(o.x,o.y,5.6,0,7); ctx.stroke();
+    }
     if(st.kind==="hub"){
       const kz=clamp(o.s/10.7,0.45,ZOOMCAP);
       const glowR=Math.max(2.0,st.coreR*3.3*(0.55+0.45*kz));
