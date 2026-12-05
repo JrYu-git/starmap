@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>星图 · 推演台 v0.8.1</title>
-<!-- v0.8.1 · 2026-12-05 · 基线 archive/network-v0.8.0-2026-12-05.html -->
+<title>星图 · 推演台 v0.8.2</title>
+<!-- v0.8.2 · 2026-12-05 · 基线 archive/network-v0.8.1-2026-12-05.html -->
 <style>
   :root{
     --ink:#e6ecf6;
@@ -289,6 +289,10 @@
     <div class="acts miracle">
       <button id="mi-plague">☠ 大瘟疫</button>
       <button id="mi-techfail">⚙ 技术失效</button>
+    </div>
+    <div class="acts miracle">
+      <button id="mi-dark">◐ 恒星熄灭</button>
+      <button id="mi-madness">☩ 集体疯狂</button>
     </div>
   </div>
 </div>
@@ -1014,6 +1018,33 @@ function simulate(seed,nCivs,interventions){
               txt:`<b>${cv.short}</b> 的工艺断了根：他们造不出先辈造过的东西了。科技 ${before.toFixed(1)} → ${cv.tech.toFixed(1)}。`});
           }
         }
+        if(iv.kind==="dark"&&!st.dead&&!st.dying){
+          st.dying=true; st.dyingAt=t;
+          ivTick=t;
+          ev("dark",t,{star:si,
+            txt:`<b>${nameOf(si)}</b> 的光在退。第一年没人注意，第五年港口开始结冰。`});
+        }
+        if(iv.kind==="madness"&&owner[si]!==255){
+          const cv=civs[owner[si]];
+          if(cv&&cv.alive&&!cv.madUntil){
+            cv.madBase=cv.aggr; cv.aggr=Math.min(1,cv.aggr*2.4+0.25); cv.madUntil=t+180;
+            ivTick=t;
+            /* 疯狂不是概率，是立刻开打 */
+            const tgts=new Set();
+            for(const e2 of edges){
+              const oa=owner[e2.i], ob=owner[e2.j];
+              if(oa===cv.id&&ob!==255&&ob!==cv.id) tgts.add(ob);
+              if(ob===cv.id&&oa!==255&&oa!==cv.id) tgts.add(oa);
+            }
+            let declared=0;
+            for(const tg of tgts){
+              if(atWar[Math.min(tg,cv.id)][Math.max(tg,cv.id)]) continue;
+              declareWar(cv.id,tg,t,ev,rel,atWar,warStart,civs,rng); declared++;
+            }
+            ev("madness",t,{civ:cv.id,star:si,
+              txt:`<b>${cv.short}</b> 的议会里，主张战争的那一派忽然占满了所有席位。${declared?`同一天，${declared} 份宣战书发了出去。`:"没有人可以宣战——他们被自己的边界困住了。"}`});
+          }
+        }
         if(iv.kind==="rock"&&!st.dead){
           let bi=-1,bh=-1;
           for(let j=0;j<st.planets.length;j++) if(st.planets[j].hab>bh){bh=st.planets[j].hab;bi=j;}
@@ -1040,9 +1071,25 @@ function simulate(seed,nCivs,interventions){
       }
     }
 
+    /* ── 将熄的恒星 ── */
+    for(let i=0;i<N;i++){
+      const s2=stars[i];
+      if(s2.dying&&!s2.dead){
+        s2.hab*=0.93; s2.value*=0.93;
+        if(s2.hab<0.012){ s2.hab=0; s2.value=0; s2.dead=true; s2.deadAt=t;
+          ev("dark_dead",t,{star:i,txt:`<b>${nameOf(i)}</b> 熄了。连一颗小行星都没有留下。`});
+        }
+      }
+    }
+
     /* ── 文明 ── */
     for(const c of civs){
       if(!c.alive) continue;
+      if(c.madUntil&&t>c.madUntil){
+        c.aggr=c.madBase||c.aggr; c.madUntil=0;
+        ev("calm",t,{civ:c.id,star:c.capital,
+          txt:`<b>${c.short}</b> 的主战派下台了。档案里那二十年只留下一句「当时没人反对」。`});
+      }
       c.tech=Math.min(12,c.tech+c.arch.tech*0.0021*(0.7+0.10*Math.sqrt(c.n))*(1-c.tech/13.2));
       const range=Math.max(2,3+c.tech*0.75);       // 补给半径（站）
       c.range=range;
@@ -1131,7 +1178,8 @@ function simulate(seed,nCivs,interventions){
         if(rel[a][b]<0.34&&rng()<0.72) declareWar(a,b,t,ev,rel,atWar,warStart,civs,rng);
       }else if(rng()<0.055){
         rel[a][b]=clamp(rel[a][b]-0.004,0,1);
-        if(rel[a][b]<0.34&&!atWar[a][b]&&rng()<0.040)
+        const ag=(civs[a].aggr+civs[b].aggr)/2;
+        if(rel[a][b]<0.34&&!atWar[a][b]&&rng()<0.011+0.045*ag)
           declareWar(a,b,t,ev,rel,atWar,warStart,civs,rng);
       }
     }
@@ -2399,6 +2447,8 @@ function renderInspector(){
   $("mi-rock").disabled=deadStar;
   $("mi-plague").disabled=deadStar||!c;
   $("mi-techfail").disabled=deadStar||!c;
+  $("mi-dark").disabled=deadStar||!!(sim.uni.stars[focusStar]&&sim.uni.stars[focusStar].dying);
+  $("mi-madness").disabled=deadStar||!c;
 }
 
 $("insp-close").onclick=()=>selectStar(-1);
@@ -2430,6 +2480,8 @@ $("mi-nova").onclick=()=>miracleOf("nova");
 $("mi-rock").onclick=()=>miracleOf("rock");
 $("mi-plague").onclick=()=>miracleOf("plague");
 $("mi-techfail").onclick=()=>miracleOf("techfail");
+$("mi-dark").onclick=()=>miracleOf("dark");
+$("mi-madness").onclick=()=>miracleOf("madness");
 
 /* 控件 */
 function togglePlay(){
