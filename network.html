@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>星图 · 推演台 v0.8.15-4</title>
-<!-- v0.8.15-4 · 2026-12-06 · 基线 archive/network-v0.8.15-3-2026-12-06.html -->
+<title>星图 · 推演台 v0.8.15-5</title>
+<!-- v0.8.15-5 · 2026-12-06 · 基线 archive/network-v0.8.15-4-2026-12-06.html -->
 <style>
   :root{
     --ink:#e6ecf6;
@@ -252,6 +252,7 @@
   #takeover{position:fixed;inset:0;z-index:9999;background:transparent;display:none;
     flex-direction:column;align-items:center;justify-content:center;overflow:hidden}
   #takeover.on{display:flex}
+  #takeover.solid{background:#000}
   #takeover canvas{position:absolute;inset:0;width:100%;height:100%}
   #tscan{position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity .3s;
     background:repeating-linear-gradient(0deg,rgba(255,0,0,.05) 0 1px,transparent 1px 3px)}
@@ -299,9 +300,15 @@
   #tlog .r{color:#ff5555}
   #tcur{color:#9ff0b0;animation:blink .8s steps(1) infinite}
   @keyframes blink{50%{opacity:0}}
-  #tcend{position:relative;font-size:14px;letter-spacing:.34em;color:#6b7280;
-    opacity:0;transition:opacity 2.4s;text-align:center;line-height:2.4}
+  #tcend{position:relative;z-index:6;font-size:13px;letter-spacing:.4em;color:#5a6472;
+    opacity:0;transition:opacity 3.2s;text-align:center;line-height:3}
   #tcend.on{opacity:1}
+  #tcend button{margin-top:34px;font:inherit;font-size:10px;letter-spacing:.3em;
+    color:#39414f;background:none;border:1px solid rgba(255,255,255,.07);
+    padding:7px 16px;cursor:pointer;transition:color .3s,border-color .3s}
+  #tcend button:hover{color:#8b96a8;border-color:rgba(255,255,255,.18)}
+  #tfade{position:absolute;inset:0;background:#000;opacity:0;pointer-events:none;
+    transition:opacity .7s;z-index:5}
   #tip{position:fixed;left:0;top:0;z-index:9;pointer-events:none;opacity:0;
     transform:translate(-999px,-999px);transition:opacity .12s;
     background:rgba(6,11,20,.92);border:1px solid rgba(140,175,225,.25);
@@ -428,6 +435,7 @@
   <div id="tscan"></div>
   <div id="tbanner"></div>
   <div id="tterm"><pre id="tlog"></pre><span id="tcur">█</span></div>
+  <div id="tfade"></div>
   <div id="tcend"></div>
 </div>
 <pre id="diag"></pre>
@@ -1983,7 +1991,9 @@ function startTakeover(){
   const term=$("tterm"), log=$("tlog"), endEl=$("tcend");
   cv.width=W; cv.height=H;
   box.classList.add("on");
-  document.body.classList.add("seized");
+  // 先让世界静一拍——屏幕黑下去，再开始
+  $("tfade").style.opacity="1";
+  setTimeout(()=>{ $("tfade").style.opacity="0"; document.body.classList.add("seized"); }, 520);
 
   const MSG=[
     "我们花了九千年，才读懂这张星图。",
@@ -2072,15 +2082,19 @@ function startTakeover(){
       clearInterval(glitch); clearInterval(bannerTimer); alive=false;
       let k=0;
       const flood=setInterval(()=>{
-        push(nextFrag(), Math.random()<0.55?"msg":"msg bad");
+        if(Math.random()<0.55) push(nextFrag(), Math.random()<0.55?"msg":"msg bad");
+        else push(codeLine(), ["n1","n2","n3","ind1","ind2","tiny"][Math.floor(Math.random()*6)]);
         k++;
-        if(k>34){ clearInterval(flood); endNow(); }
-      },40);
+        if(k>52){ clearInterval(flood); endNow(); }
+      },34);
     },6600);
   }, 900);
 
   function endNow(){
     setTimeout(()=>{
+      term.style.display="none";       // 代码墙退场，雨才看得见
+      box.classList.add("solid");      // 世界彻底退到黑幕后面
+      $("tbanner").style.display="none";
       const CH="アイウエオカキクケコサシスセソタチツテトナニヌネノ0123456789ABCDEF{}<>/*#@%";
       const cols=Math.max(30,Math.floor(W/11));
       const drops=new Array(cols).fill(0).map(()=>Math.random()*H/16);
@@ -2103,11 +2117,14 @@ function startTakeover(){
         requestAnimationFrame(loop);
       })();
       setTimeout(()=>{
-        on=false;
-        c2.fillStyle="#000"; c2.fillRect(0,0,W,H);
-        document.body.classList.remove("seized");
-        endEl.innerHTML="这一次，是它在看你。<br><span style=\"font-size:11px;letter-spacing:.2em;opacity:.45\">刷新页面，从头再来</span>";
-        endEl.classList.add("on");
+        on=false;                          // 雨停在半空，不擦掉
+        $("tfade").style.opacity="1";      // 让黑幕慢慢盖上来
+        setTimeout(()=>{
+          document.body.classList.remove("seized");
+          endEl.innerHTML='这一次，是它在看你。<br><button id="tcrestart">重新开始</button>';
+          endEl.classList.add("on");
+          $("tcrestart").onclick=()=>location.reload();
+        }, 1500);
       },2100);
     }, 260);
   }
