@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>星图 · 推演台 v0.7.1</title>
-<!-- v0.7.1 · 2026-12-05 · 基线 archive/network-v0.7.0-2026-12-05.html -->
+<title>星图 · 推演台 v0.7.2</title>
+<!-- v0.7.2 · 2026-12-05 · 基线 archive/network-v0.7.1-2026-12-05.html -->
 <style>
   :root{
     --ink:#e6ecf6;
@@ -1106,6 +1106,34 @@ function simulate(seed,nCivs,interventions){
               def.hq=def.capital;
               ev("hq",t,{civ:def.id,star:def.capital,
                 txt:`<b>${def.short}</b> 母星失守，流亡政府迁往 ${nameOf(def.capital)}。`});
+              /* 首都陷落 → 远端据点动摇：远的、小的，先倒 */
+              let fell=0, joined=0;
+              for(const si of def.list.slice()){
+                const h=def.hops?def.hops[si]:0;
+                if(h<4) continue;
+                const pr=clamp(0.10+(c.tech-def.tech)*0.14,0.03,0.55);
+                if(rng()<pr){
+                  def.list=def.list.filter(x=>x!==si);
+                  if(rng()<0.55){ owner[si]=c.id; c.list.push(si); joined++; }
+                  else { owner[si]=255; for(let j=0;j<stars[si].planets.length;j++) hold[si*6+j]=255; }
+                  fell++;
+                }
+              }
+              c.n=c.list.length; def.n=def.list.length;
+              if(fell>0){
+                ev("collapse",t,{civ:def.id,star:def.capital,
+                  txt:`首都一丢，<b>${def.short}</b> 的边疆立刻散了：${fell} 处据点在一年内换了旗，其中 ${joined} 处直接投了 <b>${c.short}</b>。`});
+              }
+              /* 解体：丢到只剩四分之一 */
+              if(def.list.length>0&&def.list.length<Math.max(2,def.peak*0.25)){
+                for(const si of def.list){
+                  owner[si]=255;
+                  for(let j=0;j<stars[si].planets.length;j++) hold[si*6+j]=255;
+                }
+                def.list=[]; def.n=0; def.alive=false; def.deadAt=t;
+                ev("dissolve",t,{civ:def.id,star:def.capital,
+                  txt:`<b>${def.short}</b> 解体。剩下的据点各自独立，没有人再提起那个名字。`});
+              }
             }
             if(def.list.length===0){
               def.alive=false; def.deadAt=t;
