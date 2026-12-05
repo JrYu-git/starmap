@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>星图 · 推演台 v0.8.9</title>
-<!-- v0.8.9 · 2026-12-05 · 基线 archive/network-v0.8.8-2026-12-05.html -->
+<title>星图 · 推演台 v0.8.10</title>
+<!-- v0.8.10 · 2026-12-05 · 基线 archive/network-v0.8.9-2026-12-05.html -->
 <style>
   :root{
     --ink:#e6ecf6;
@@ -344,6 +344,9 @@
     <div class="acts miracle gift">
       <button id="mi-bless">✦ 天启</button>
       <button id="mi-bounty">❋ 丰饶</button>
+    </div>
+    <div class="acts miracle">
+      <button id="mi-revolt">⚑ 煽动叛乱</button>
     </div>
   </div>
 </div>
@@ -870,6 +873,8 @@ function simulate(seed,nCivs,interventions){
   const owner=new Uint8Array(N).fill(255);
   const hold=new Uint8Array(N*8).fill(255);      // 每个行星归谁
   const wasOwned=new Uint8Array(N);              // 曾经有过人（废墟）
+  const unrest=new Float32Array(N);              // 占领区的不满
+  const prevOwner=new Int16Array(N).fill(-1);    // 被谁夺走的
   const pop=new Float32Array(N), age=new Int16Array(N);
   const civs=[];
 
@@ -1003,6 +1008,13 @@ function simulate(seed,nCivs,interventions){
         ? [`<b>${c.short}</b> 的地表站记录了「持续五十年的照度衰减」。最后一行没有写完。`]
         : [`「第一颗星是被吃掉的。」他们的祭司这样说，没有人敢问被谁吃。`,
            `<b>${c.short}</b> 的人不再看天。天是债主。`],
+      revolt:rational
+        ? [`<b>${c.short}</b> 的内务档案把那一轮动荡记为「地方自治诉求」，没有写是谁挑起来的。`]
+        : [`他们说，那年有人把旗子换了个方向挂。`,
+           `<b>${c.short}</b> 的方言里多了一个词，意思是「我们本来就不属于它」。`],
+      incite:rational
+        ? [`<b>${c.short}</b> 的治安报告连续二十年写着同一句：没有发现组织，只有很多人同时想同一件事。`]
+        : [`<b>${c.short}</b> 的孩子在街上唱一首没人教过的歌。`],
       bless:rational
         ? [`<b>${c.short}</b> 的学术档案里，有一整年的记录是空白的。之后他们什么都会了。`]
         : [`他们说，那一年神碰了一下他们的脑子。`,
@@ -1123,6 +1135,15 @@ function simulate(seed,nCivs,interventions){
               txt:`<b>${cv.short}</b> 的工艺断了根：他们造不出先辈造过的东西了。科技 ${before.toFixed(1)} → ${cv.tech.toFixed(1)}。`});
           }
         }
+        if(iv.kind==="revolt"&&owner[si]!==255){
+          const cv=civs[owner[si]];
+          if(cv&&cv.alive){
+            for(const q of cv.list){ if(q!==cv.capital) unrest[q]=Math.min(1,unrest[q]+0.55); }
+            ivTick=t;
+            ev("incite",t,{civ:cv.id,star:si,
+              txt:`<b>${cv.short}</b> 的殖民地里忽然到处都是同一句话：我们不承认那张旗。`});
+          }
+        }
         if(iv.kind==="bless"&&owner[si]!==255){
           const cv=civs[owner[si]];
           if(cv&&cv.alive){
@@ -1200,6 +1221,34 @@ function simulate(seed,nCivs,interventions){
           for(const si of c.list){const dd=g.dist[iv.star*N+si]; if(dd<bd){bd=dd;best=c.id;}}
         }
         if(best>=0){ ivTick=t; declareWar(a,best,t,ev,rel,atWar,warStart,civs,rng); }
+      }
+    }
+
+    /* ── 占领区的不满 ── */
+    for(let i=0;i<N;i++){
+      const oc=civs[owner[i]];
+      if(owner[i]===255||!oc){ unrest[i]*=0.9; continue; }
+      const hh2=oc.hops?oc.hops[i]:0;
+      unrest[i]*=0.9875;                       // 一代人大约消退一半
+      if(hh2<0) unrest[i]=Math.min(1,unrest[i]+0.004);
+      if(age[i]>2&&unrest[i]>0.74&&rng()<(unrest[i]-0.72)*2.2){
+        const old=prevOwner[i];
+        const back=(old>=0&&civs[old]&&civs[old].alive&&rng()<0.45)?old:255;
+        const from=civs[owner[i]]; if(!from) continue;
+        from.list=from.list.filter(x=>x!==i); from.n=from.list.length;
+        owner[i]=back;
+        if(back>=0){
+          const bcv=civs[back]; if(!bcv){ owner[i]=255; continue; }
+          bcv.list.push(i); bcv.n=bcv.list.length;
+          for(let j=0;j<stars[i].planets.length;j++) hold[i*8+j]=back;
+        }else{
+          for(let j=0;j<stars[i].planets.length;j++) hold[i*8+j]=255;
+        }
+        unrest[i]=0.15;
+        ev("revolt",t,{civ:from.id,star:i,
+          txt: back>=0
+            ? `<b>${nameOf(i)}</b> 的驻军被赶了出去。<b>${from.short}</b> 插了三年的旗被扯下来，<b>${civs[back].short}</b> 的人回来了。`
+            : `<b>${nameOf(i)}</b> 起义了。<b>${from.short}</b> 的驻军撤走之后，那里再也没有升起过任何一面旗。`});
       }
     }
 
@@ -1418,6 +1467,8 @@ function simulate(seed,nCivs,interventions){
             }
             const wasCap=(def.capital===f.at);
             pop[f.at]*=0.45; age[f.at]=0;
+            prevOwner[f.at]=def.id;
+            unrest[f.at]=clamp(0.50+rng()*0.38+(def.tech>c.tech?0.10:0),0,1);
             def.list=def.list.filter(x=>x!==f.at);
             c.list.push(f.at); c.n=c.list.length; def.n=def.list.length;
             const loss=Math.round(pop[f.at]*80+6);
@@ -1689,7 +1740,7 @@ function build(){
   buildSprites();
   setTick(T,true);
 }
-const MI_NAME={nova:"超新星",rock:"小行星",plague:"大瘟疫",techfail:"技术失效",dark:"恒星熄灭",madness:"集体疯狂",bless:"天启",bounty:"丰饶"};
+const MI_NAME={nova:"超新星",rock:"小行星",plague:"大瘟疫",techfail:"技术失效",dark:"恒星熄灭",madness:"集体疯狂",bless:"天启",bounty:"丰饶",revolt:"煽动叛乱"};
 
 let baseSim=null, baseKey="", cmpOn=false;
 function statsAt(simObj,t){
@@ -2737,6 +2788,7 @@ function renderInspector(){
   $("mi-madness").disabled=deadStar||!c;
   $("mi-bless").disabled=deadStar||!c;
   $("mi-bounty").disabled=deadStar;
+  $("mi-revolt").disabled=deadStar||!c;
 }
 
 $("insp-close").onclick=()=>selectStar(-1);
@@ -2773,6 +2825,7 @@ $("mi-dark").onclick=()=>miracleOf("dark");
 $("mi-madness").onclick=()=>miracleOf("madness");
 $("mi-bless").onclick=()=>miracleOf("bless");
 $("mi-bounty").onclick=()=>miracleOf("bounty");
+$("mi-revolt").onclick=()=>miracleOf("revolt");
 
 /* 控件 */
 function togglePlay(){
