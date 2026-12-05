@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>星图 · 推演台 v0.8.3</title>
-<!-- v0.8.3 · 2026-12-05 · 基线 archive/network-v0.8.2-2026-12-05.html -->
+<title>星图 · 推演台 v0.8.4</title>
+<!-- v0.8.4 · 2026-12-05 · 基线 archive/network-v0.8.3-2026-12-05.html -->
 <style>
   :root{
     --ink:#e6ecf6;
@@ -844,6 +844,8 @@ function simulate(seed,nCivs,interventions){
 
   const rel=[],met=[],atWar=[],warStart=[],warFlip=[],warStreak=[],warBreakBy=[],warBreakT=[];
   const pendingMyth=[];
+  let miCount=0;               // 观测者出手的次数
+  const pendingDoubt=[];
   for(let i=0;i<8;i++){
     rel.push(new Float32Array(8).fill(0.5));
     met.push(new Uint8Array(8));
@@ -1090,6 +1092,12 @@ function simulate(seed,nCivs,interventions){
           }
         }
         if(victim>=0) pendingMyth.push({at:t+45+Math.floor(rng()*35),civ:victim,star:si,kind:iv.kind});
+        miCount++;
+        if(miCount===3||miCount===5||miCount===8){
+          let who=victim;
+          if(who<0){ const al=civs.filter(c=>c.alive); if(al.length) who=al[Math.floor(rng()*al.length)].id; }
+          if(who>=0) pendingDoubt.push({at:t+8+Math.floor(rng()*16),stage:miCount===3?1:(miCount===5?2:3),civ:who});
+        }
         if(iv.kind==="rock"&&!st.dead){
           let bi=-1,bh=-1;
           for(let j=0;j<st.planets.length;j++) if(st.planets[j].hab>bh){bh=st.planets[j].hab;bi=j;}
@@ -1113,6 +1121,24 @@ function simulate(seed,nCivs,interventions){
           for(const si of c.list){const dd=g.dist[iv.star*N+si]; if(dd<bd){bd=dd;best=c.id;}}
         }
         if(best>=0){ ivTick=t; declareWar(a,best,t,ev,rel,atWar,warStart,civs,rng); }
+      }
+    }
+
+    /* ── 出手多了，总有人开始怀疑 ── */
+    if(pendingDoubt.length){
+      for(let k=pendingDoubt.length-1;k>=0;k--){
+        const pd=pendingDoubt[k];
+        if(t<pd.at) continue;
+        pendingDoubt.splice(k,1);
+        const cv=civs[pd.civ];
+        if(!cv||!cv.alive) continue;
+        const nm=nameOf(cv.capital);
+        const txt=pd.stage===1
+          ? `<b>${cv.short}</b> 的一个档案员把三百年的星图叠在一起。那些没有原因的灾，落在同一条线上。他没有把这张图交上去。`
+          : pd.stage===2
+          ? `<b>${cv.short}</b> 出现了一个新教派。他们说宇宙不是随机的，有人在按图钉。当局以异端罪名取缔了它——但它没有消失。`
+          : `<b>${cv.short}</b> 的最高档案官在审阅完最后一批记录后不再说话。他留下的最后一行字是：「不是我们的错。」`;
+        ev("doubt",t,{civ:cv.id,star:cv.capital,txt});
       }
     }
 
@@ -3100,8 +3126,12 @@ if(Q.get("mi")){
   setTimeout(()=>{
     try{
       const k=Q.get("mi");
-      if(Q.get("star")!=null) selectStar(+Q.get("star"));
-      $("mi-"+k).click();
+      if(Q.get("mistars")){
+        for(const sid of Q.get("mistars").split(",")){ selectStar(+sid); $("mi-"+k).click(); }
+      }else{
+        if(Q.get("star")!=null) selectStar(+Q.get("star"));
+        $("mi-"+k).click();
+      }
       if(Q.get("adv")){ const t2=Math.min(N_TICKS,T+(+Q.get("adv")||0)); T=t2; setTick(t2,true); }
       $("diag").textContent="MI_OK "+k+" T="+T;
     }catch(err){ $("diag").textContent="MI_FAIL "+err.message; }
