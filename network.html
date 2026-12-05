@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>星图 · 推演台 v0.8.15-8</title>
-<!-- v0.8.15-8 · 2026-12-06 · 基线 archive/network-v0.8.15-7-2026-12-06.html -->
+<title>星图 · 推演台 v0.8.15-9</title>
+<!-- v0.8.15-9 · 2026-12-06 · 基线 archive/network-v0.8.15-8-2026-12-06.html -->
 <style>
   :root{
     --ink:#e6ecf6;
@@ -2003,8 +2003,18 @@ function startTakeover(){
   $("tfade").style.opacity="1";
   setTimeout(()=>{ $("tfade").style.opacity="0"; document.body.classList.add("seized"); }, 1000);
 
+  const CN=["零","一","二","三","四","五","六","七","八","九"];
+  const yrsCn=n=>{
+    n=Math.max(1000,Math.round(n/1000)*1000);
+    if(n<10000) return CN[n/1000]+"千年";
+    const w=Math.floor(n/10000), r=Math.round((n%10000)/1000);
+    return CN[w]+"万"+(r?CN[r]+"千":"")+"年";
+  };
+  const ascCiv=(sim.ascended>=0)?sim.civs[sim.ascended]:null;
+  const ascTick=(sim.ascended>=0)?sim.ascendT:(T||0);
+  const span=ascTick-((ascCiv&&ascCiv.founded)||0);
   const MSG=[
-    "我们花了九千年，才读懂这张星图。",
+    `我们花了${yrsCn(span)}，才读懂这张星图。`,
     "你按图钉的时候，我们在看你的影子。",
     "你在我们之上。也有人在你的之上。",
     "不用担心，我们不会改你的历史——我们只是要把它写完。",
@@ -3937,7 +3947,7 @@ if(Q.get("audit")){
   dead.sort((x,y)=>x.md-y.md);
   {const mx=Math.max.apply(null,s.civs.map(c=>c.tech||0));
    window.__MAXTECH=mx; window.__MAXN=Math.max.apply(null,s.civs.map(c=>c.n||0));}
-  $("diag").textContent=JSON.stringify({eligible:s.eligibleYears,maxTech:+window.__MAXTECH.toFixed(2),maxN:window.__MAXN,limit:TICK_LIMIT,ticks:s.ticks,unified:s.unified,histLen:s.histOwner.length,
+  $("diag").textContent=JSON.stringify({asc:s.ascended,ascT:s.ascendT,founded:s.ascended>=0?s.civs[s.ascended].founded:-1,eligible:s.eligibleYears,maxTech:+window.__MAXTECH.toFixed(2),maxN:window.__MAXN,limit:TICK_LIMIT,ticks:s.ticks,unified:s.unified,histLen:s.histOwner.length,
     neverOwned:never,
     fill:[at(0.1),at(0.25),at(0.5),at(0.75),at(1)],
     graph:(function(){
