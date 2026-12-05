@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>星图 · 推演台 v0.7.5</title>
-<!-- v0.7.5 · 2026-12-05 · 基线 archive/network-v0.7.4-2026-12-05.html -->
+<title>星图 · 推演台 v0.7.6</title>
+<!-- v0.7.6 · 2026-12-05 · 基线 archive/network-v0.7.5-2026-12-05.html -->
 <style>
   :root{
     --ink:#e6ecf6;
@@ -1064,7 +1064,7 @@ function simulate(seed,nCivs,interventions){
         warStreak[a][b]=null; warBreakBy[a][b]=-1; warBreakT[a][b]=-1;
         rel[a][b]=clamp(rel[a][b]+0.25,0,0.9);
         const tookTerritory=warFlip[a][b]>=0;
-        ev("peace",t,{civ:a,civ2:b,txt:rng()<0.55
+        ev("peace",t,{civ:a,civ2:b,dur:tired,txt:rng()<0.55
           ? `<b>${A.short}</b> 与 <b>${B.short}</b> 停战。双方都没有赢。`
           : `<b>${A.short}</b> 与 <b>${B.short}</b> 签署停火，边界回到几百年前的样子。`});
       }
@@ -2144,20 +2144,20 @@ function syncUI(){
 
 let chronicleAt=-1;
 function mergeEvents(evs){
-  const out=[]; let buf=null;
+  const out=[], byKey=new Map();
   for(const e of evs){
     const small=(e.k==="col"||e.k==="abandon"||e.k==="flavor");
-    if(small){
-      if(buf&&buf.k===e.k&&buf.civ===e.civ&&e.t-buf.tLast<=45){
-        buf.items.push(e); buf.tLast=e.t; buf.ids.push(e);
-      }else{
-        buf={k:e.k,civ:e.civ,t:e.t,tLast:e.t,items:[e],ids:[e],merged:true};
-        out.push(buf);
-      }
-    }else{
-      buf=null; out.push(e);
+    if(!small){ out.push(e); continue; }
+    const key=e.k+"|"+e.civ;
+    const b=byKey.get(key);
+    if(b&&e.t-b.tLast<=45){ b.items.push(e); b.tLast=e.t; }
+    else{
+      const nb={k:e.k,civ:e.civ,t:e.t,tLast:e.t,items:[e],merged:true};
+      out.push(nb); byKey.set(key,nb);
     }
   }
+  // 按"最后一次发生"排序，最新的排在最后
+  out.sort((a,b)=>(a.tLast||a.t)-(b.tLast||b.t));
   return out;
 }
 
@@ -2188,7 +2188,7 @@ function renderChronicle(){
   if(chronicleAt===T) return;
   chronicleAt=T;
   const evs=sim.events.filter(e=>e.t<=T&&(selCiv<0||e.civ===selCiv||e.civ2===selCiv));
-  const shown=mergeEvents(evs.slice(-260));
+  const shown=mergeEvents(evs);
   const list=shown.slice(-140).reverse();
   const rows=list.map(e=>{
     if(e.merged&&e.items.length>1){
@@ -2200,8 +2200,9 @@ function renderChronicle(){
       const c=sim.civs[e.civ];
       const verb=e.k==="col"?"设了据点":(e.k==="abandon"?"放弃了据点":"留下了记录");
       const txt=`<b>${c?c.short:""}</b> 在 ${names.join("、")}${n>3?" 等":""} ${n} 处${verb}。`;
-      return `<div class="ev" data-t="${e.t}" data-star="">
-        <div class="h"><span class="y">${yearOf(e.t)}</span><div class="t">${txt}</div></div></div>`;
+      const firstStar=e.items[0]&&e.items[0].star!=null?e.items[0].star:"";
+      return `<div class="ev" data-t="${e.t}" data-star="${firstStar}">
+        <div class="h"><span class="y">${yearOf(e.tLast)}</span><div class="t">${txt}</div></div></div>`;
     }
     const ev=e.items?e.items[0]:e;
     const rk=rankOf(ev);
@@ -2942,13 +2943,8 @@ if(Q.get("batch")){
     const fillAt=f=>{const o=r.histOwner[Math.min(r.histOwner.length-1,Math.floor(f*r.histOwner.length))];
       let k=0; for(let i=0;i<o.length;i++) if(o[i]!==255) k++; return Math.round(k/r.uni.N*100);};
     // 战争时长：把 war / peace 按对手配对
-    const openW={}; const durs=[];
-    for(const e of r.events){
-      if(e.k!=="war"&&e.k!=="peace") continue;
-      const key=Math.min(e.civ,e.civ2)+"-"+Math.max(e.civ,e.civ2);
-      if(e.k==="war"){ if(openW[key]==null) openW[key]=e.t; }
-      else if(openW[key]!=null){ durs.push(e.t-openW[key]); delete openW[key]; }
-    }
+    const durs=[];
+    for(const e of r.events) if(e.k==="peace"&&e.dur>0) durs.push(e.dur);
     durs.sort((a,b)=>a-b);
     const warAvg=durs.length?Math.round(durs.reduce((a,b)=>a+b,0)/durs.length):0;
     const warMin=durs.length?durs[0]:0;
