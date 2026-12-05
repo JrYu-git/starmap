@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>星图 · 推演台 v0.8.15-10</title>
-<!-- v0.8.15-10 · 2026-12-06 · 基线 archive/network-v0.8.15-9-2026-12-06.html -->
+<title>星图 · 推演台 v0.8.15-11</title>
+<!-- v0.8.15-11 · 2026-12-06 · 基线 archive/network-v0.8.15-10-2026-12-06.html -->
 <style>
   :root{
     --ink:#e6ecf6;
@@ -299,6 +299,9 @@
   #tlog div.msg.bad{color:#8a1f1f;text-shadow:none}
   #tlog div.msg.clean{color:#ff6b6b;font-size:16px;letter-spacing:.14em;
     padding:9px 0;text-shadow:0 0 18px rgba(255,50,50,.95)}
+  #tlog div.msg.hold{text-align:center;font-size:15px;letter-spacing:.16em;
+    padding:7px 0;color:#ff7a7a;text-shadow:0 0 20px rgba(255,60,60,.9)}
+  #tlog.lit{text-align:center;transition:text-align .1s}
   #tlog .r{color:#ff5555}
   #tcur{color:#9ff0b0;animation:blink .8s steps(1) infinite}
   @keyframes blink{50%{opacity:0}}
@@ -2141,8 +2144,41 @@ function startTakeover(){
       function stage3(){
         const s3=setInterval(()=>{
           push(MSG[j3%MSG.length], "msg clean");
-          if(++j3>=MSG.length){ clearInterval(s3); endNow(); }
+          if(++j3>=MSG.length){ clearInterval(s3); holdBlock(); }
         },980);
+      }
+      /* 彻底清晰：噪声退场，只剩六句话，停几秒 */
+      function holdBlock(){
+        box.classList.add("solid");        // 背后彻底黑掉，只剩六句话
+        log.innerHTML="";
+        log.classList.add("lit");
+        for(const m of MSG) push(m,"msg hold");
+        setTimeout(sheets, 3400);
+      }
+      /* 成片出现：一波一波砸上来 */
+      let wave=0;
+      function sheets(){
+        log.classList.remove("lit");
+        const iv=setInterval(()=>{
+          const n=18+wave*10;
+          for(let i=0;i<n;i++){
+            push(codeLine(), ["n3","n4","n4","n5","hot","ind1","ind2","big"][Math.floor(Math.random()*8)]);
+          }
+          wave++;
+          if(wave>=6){ clearInterval(iv); setTimeout(blackout, 750); }
+        },540);
+      }
+      function blackout(){
+        box.classList.add("solid");
+        $("tbanner").style.display="none";
+        term.style.display="none";
+        $("tfade").style.opacity="1";
+        setTimeout(()=>{
+          document.body.classList.remove("seized");
+          endEl.innerHTML='这一次，是它在看你。<br><button id="tcrestart">重新开始</button>';
+          endEl.classList.add("on");
+          $("tcrestart").onclick=()=>location.reload();
+        }, 3000);
       }
     },16000);
   }, 900);
