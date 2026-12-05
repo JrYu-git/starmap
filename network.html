@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>星图 · 推演台 v0.7.3</title>
-<!-- v0.7.3 · 2026-12-05 · 基线 archive/network-v0.7.2-2026-12-05.html -->
+<title>星图 · 推演台 v0.7.4</title>
+<!-- v0.7.4 · 2026-12-05 · 基线 archive/network-v0.7.3-2026-12-05.html -->
 <style>
   :root{
     --ink:#e6ecf6;
@@ -791,6 +791,7 @@ function simulate(seed,nCivs,interventions){
   const rng=mulberry32(seed*7919+101);
   const owner=new Uint8Array(N).fill(255);
   const hold=new Uint8Array(N*6).fill(255);      // 每个行星归谁
+  const wasOwned=new Uint8Array(N);              // 曾经有过人（废墟）
   const pop=new Float32Array(N), age=new Int16Array(N);
   const civs=[];
 
@@ -982,12 +983,13 @@ function simulate(seed,nCivs,interventions){
           const hu=hops[u]; if(hu<0) continue;
           for(const e of adj[u]){
             if(owner[e.v]!==255) continue;
-            const sc=e.d*0.5+stars[e.v].cost*0.8+hu*0.5+(3.2-stars[e.v].value)*0.45+rng()*1.8;
+            const ruin=wasOwned[e.v]?1.15:0;   // 废墟优先回填
+            const sc=e.d*0.5+stars[e.v].cost*0.8+hu*0.5+(3.2-stars[e.v].value)*0.45-ruin+rng()*1.8;
             if(sc<bestScore){bestScore=sc;best=e.v;bestU=u;}
           }
         }
         if(best>=0){
-          const p=clamp(0.92-stars[best].cost*0.09-hops[bestU]*0.018,0.15,0.95);
+          const p=clamp(0.92-stars[best].cost*0.09-hops[bestU]*0.018+(wasOwned[best]?0.12:0),0.15,0.97);
           if(rng()<p){
             owner[best]=c.id; pop[best]=0.35+rng()*0.3; age[best]=0;
             for(let j=0;j<stars[best].planets.length;j++) hold[best*6+j]=c.id;
@@ -1129,14 +1131,34 @@ function simulate(seed,nCivs,interventions){
                   txt:`首都一丢，<b>${def.short}</b> 的边疆立刻散了：${fell} 处据点在一年内换了旗，其中 ${joined} 处直接投了 <b>${c.short}</b>。`});
               }
               /* 解体：丢到只剩四分之一 */
-              if(def.list.length>0&&def.list.length<Math.max(2,def.peak*0.25)){
+              const aliveNow=civs.filter(x=>x.alive).length;
+              const dissFactor=aliveNow<=3?0.18:(aliveNow<=5?0.24:0.28);
+              if(def.list.length>0&&def.list.length<Math.max(2,def.peak*dissFactor)){
+                let taken=0, ruined=0;
                 for(const si of def.list){
-                  owner[si]=255;
-                  for(let j=0;j<stars[si].planets.length;j++) hold[si*6+j]=255;
+                  // 绝大多数据点被最近的邻国接收，少数才真正荒废
+                  let bestCiv=-1,bd=1e9;
+                  for(const c2 of civs){
+                    if(!c2.alive||c2.id===def.id) continue;
+                    for(const q of c2.list){
+                      const d=g.dist[si*N+q];
+                      if(d<bd){bd=d;bestCiv=c2.id;}
+                    }
+                  }
+                  if(bestCiv>=0&&rng()<0.78){
+                    owner[si]=bestCiv;
+                    for(let j=0;j<stars[si].planets.length;j++) hold[si*6+j]=bestCiv;
+                    civs[bestCiv].list.push(si); civs[bestCiv].n=civs[bestCiv].list.length;
+                    taken++;
+                  }else{
+                    owner[si]=255;
+                    for(let j=0;j<stars[si].planets.length;j++) hold[si*6+j]=255;
+                    ruined++;
+                  }
                 }
                 def.list=[]; def.n=0; def.alive=false; def.deadAt=t;
                 ev("dissolve",t,{civ:def.id,star:def.capital,
-                  txt:`<b>${def.short}</b> 解体。剩下的据点各自独立，没有人再提起那个名字。`});
+                  txt:`<b>${def.short}</b> 解体。${taken} 处据点被邻国接收，${ruined} 处荒废，没有人再提起那个名字。`});
               }
             }
             if(def.list.length===0){
@@ -1234,6 +1256,7 @@ function simulate(seed,nCivs,interventions){
       }
     }
 
+    for(let i=0;i<N;i++) if(owner[i]!==255) wasOwned[i]=1;
     for(const c of civs){
       if(!c.alive){ c.wars=0; c.n=0; for(let i=0;i<N;i++) if(owner[i]===c.id) owner[i]=255; continue; }
       let wc=0;
@@ -2834,6 +2857,28 @@ if(Q.get("sel")!=null&&Q.get("sel")!==""){
   if(idx>=0&&idx<uni.N) selectStar(idx);
 }
 if(!Q.get("selftest")) requestAnimationFrame(t=>{lastT=t;frame(t);});
+
+/* 审计：?audit=1 —— 看地图是不是在单调变空 */
+if(Q.get("audit")){
+  const s=simulate(6,5,[]);
+  const N=s.uni.N;
+  const at=f=>{const o=s.histOwner[Math.min(s.histOwner.length-1,Math.floor(f*s.histOwner.length))];
+    let k=0; for(let i=0;i<o.length;i++) if(o[i]!==255) k++; return Math.round(k/N*100);};
+  let gained=0, lost=0;
+  for(let t=1;t<s.histOwner.length;t++){
+    const a2=s.histOwner[t-1], b2=s.histOwner[t];
+    for(let i=0;i<N;i++){
+      if(a2[i]===255&&b2[i]!==255) gained++;
+      if(a2[i]!==255&&b2[i]===255) lost++;
+    }
+  }
+  const kinds={}; for(const e of s.events) kinds[e.k]=(kinds[e.k]||0)+1;
+  $("diag").textContent=JSON.stringify({
+    fill:[at(0.1),at(0.25),at(0.5),at(0.75),at(1)],
+    gained, lost, col:kinds.col||0, abandon:kinds.abandon||0,
+    dissolve:kinds.dissolve||0, die:kinds.die||0, alive:s.civs.filter(c=>c.alive).length
+  });
+}
 
 /* 批量跑分：?batch=24 —— 跑一批 seed，按"有没有戏"打分排序 */
 if(Q.get("batch")){
