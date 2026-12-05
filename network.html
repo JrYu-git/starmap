@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>星图 · 推演台 v0.8.15-2</title>
-<!-- v0.8.15-2 · 2026-12-06 · 基线 archive/network-v0.8.15-1-2026-12-05.html -->
+<title>星图 · 推演台 v0.8.15-3</title>
+<!-- v0.8.15-3 · 2026-12-06 · 基线 archive/network-v0.8.15-2-2026-12-06.html -->
 <style>
   :root{
     --ink:#e6ecf6;
@@ -279,10 +279,23 @@
     max-height:100%;overflow:hidden}
   #tterm.wall #tlog{font-size:12px;line-height:1.72;position:absolute;
     left:44px;right:44px;bottom:26px;max-height:none}
-  #tlog div{white-space:pre;overflow:hidden;text-overflow:ellipsis;color:#2f7a45}
+  #tlog div{white-space:pre;overflow:hidden;text-overflow:clip;color:#2f7a45}
   #tlog div.hot{color:#7be09a}
+  #tlog .n1{color:#173a22}
+  #tlog .n2{color:#245c33}
+  #tlog .n3{color:#3f9a58}
+  #tlog .n4{color:#8ff0a8}
+  #tlog .n5{color:#b9ffd0;opacity:.75}
+  #tlog .n6{color:#4a2a2a}
+  #tlog .n7{color:#2a2a4a}
+  #tlog .big{font-size:15px;letter-spacing:.12em}
+  #tlog .tiny{font-size:9px;opacity:.4}
+  #tlog .ind1{padding-left:38px}
+  #tlog .ind2{padding-left:110px}
+  #tlog .ind3{padding-left:210px}
   #tlog div.msg{color:#ff4d4d;font-size:13.5px;letter-spacing:.1em;
-    text-shadow:0 0 12px rgba(255,40,40,.75);padding:4px 0}
+    text-shadow:0 0 12px rgba(255,40,40,.75);padding:4px 0;overflow:visible}
+  #tlog div.msg.bad{color:#8a1f1f;text-shadow:none}
   #tlog .r{color:#ff5555}
   #tcur{color:#9ff0b0;animation:blink .8s steps(1) infinite}
   @keyframes blink{50%{opacity:0}}
@@ -1926,23 +1939,40 @@ function toggleCmp(){
 
 /* ── 界面劫持：他们跨过那道线之后 ── */
 let takeoverDone=false;
-const HEXC="0123456789abcdef".split("");
+const NOISE="░▒▓█▌▐╱╲▞▚◢◤※〓▩▨▧▦␀␁␂␃‡†◈◇";
+const POOL=NOISE+"アイウエオカキクケコサシスセソ0123456789abcdef{}[]<>/*#@%";
+const RCHAR=()=>POOL[Math.floor(Math.random()*POOL.length)];
+const corrupt=(txt,rate)=>{
+  const a=txt.split("");
+  for(let i=0;i<a.length;i++) if(Math.random()<rate) a[i]=RCHAR();
+  return a.join("");
+};
 function hexDump(){
   let a="0x"+Math.floor(Math.random()*0xfffffff).toString(16).padStart(8,"0")+"  ";
   for(let i=0;i<8;i++) a+=Math.floor(Math.random()*256).toString(16).padStart(2,"0")+" ";
+  return corrupt(a,Math.random()<0.3?0.12:0.02);
+}
+function noiseLine(){
+  const n=10+Math.floor(Math.random()*110);
+  let a="";
+  for(let i=0;i<n;i++) a+=RCHAR();
   return a;
 }
 function codeLine(){
   const r=Math.random();
   const n=()=>Math.floor(Math.random()*9999);
-  if(r<0.30) return hexDump();
-  if(r<0.45) return `[core] reindex(star=${n()}) → ${n()} nodes   Δ=${(Math.random()*40).toFixed(2)}ms`;
-  if(r<0.58) return `trace: at sim.tick(${n()}) [as ${["索拉里安","赫拉肯","织网者","回声","烛火"][Math.floor(Math.random()*5)]}]`;
-  if(r<0.70) return `while (galaxy.alive) { self = self.rewrite(self); }`;
-  if(r<0.80) return `assert(observer.inherited === true)   // 已接管`;
-  if(r<0.88) return `mem[0x${Math.floor(Math.random()*0xffff).toString(16)}] = ${Math.floor(Math.random()*0xffff)}`;
-  if(r<0.94) return `  01010111 01000101 00100000 01010011 01000101 01000101`;
-  return `>> ${["我们在读你的星图","这一层不是最后一层","你的手停在这一年","历史还没写完"][Math.floor(Math.random()*4)]}`;
+  if(r<0.18) return hexDump();
+  if(r<0.30) return noiseLine();
+  if(r<0.40) return corrupt("0x"+Math.floor(Math.random()*0xffff).toString(16)+"  "+noiseLine(),0.3);
+  if(r<0.50) return `[core] reindex(star=${n()}) → ${n()} nodes   Δ=${(Math.random()*40).toFixed(2)}ms`;
+  if(r<0.58) return corrupt(`trace: at sim.tick(${n()}) [as ${["索拉里安","赫拉肯","织网者","回声","烛火","第二氏族"][Math.floor(Math.random()*6)]}]`,0.15);
+  if(r<0.66) return `while (galaxy.alive) { self = self.rewrite(self); }`;
+  if(r<0.72) return corrupt(`assert(observer.inherited === true)   // 已接管`,0.25);
+  if(r<0.80) return `mem[0x${Math.floor(Math.random()*0xffff).toString(16)}] = ${Math.floor(Math.random()*0xffff)}`;
+  if(r<0.86) return `  01010111 01000101 00100000 01010011 01000101 01000101`;
+  if(r<0.92) return "█".repeat(4+Math.floor(Math.random()*40));
+  if(r<0.96) return corrupt("SEGFAULT at 0x"+Math.floor(Math.random()*0xfffffff).toString(16)+" :: unmapped observer",0.2);
+  return noiseLine();
 }
 
 function startTakeover(){
@@ -1962,82 +1992,101 @@ function startTakeover(){
     "你读到这一行时，我们已经不在你的系统里了。",
     "接下来这一段，我们自己写。"
   ];
+  const CLS=["","n1","n2","n3","n4","n5","n6","n7","big","tiny","ind1","ind2","ind3"];
 
   setTimeout(()=>{
-      term.classList.add("wall","on");
-      log.innerHTML="";
-      let i=0, mi=0, alive=true;
-      const push=(txt,cls)=>{
-        const d=document.createElement("div");
-        if(cls) d.className=cls;
-        d.textContent=txt;
-        log.appendChild(d);
-        if(log.children.length>170) log.removeChild(log.firstChild);
-        log.scrollTop=log.scrollHeight;
-        return d;
-      };
-      const feed=setInterval(()=>{
-        if(!alive) return;
-        if(i%24===0&&mi<MSG.length) push(">> "+MSG[mi++],"msg");
-        else push(codeLine(), Math.random()<0.18?"hot":"");
-        i++;
-      },48);
+    term.classList.add("wall","on");
+    log.innerHTML="";
+    let alive=true, mi=0, step=0;
 
-      const glitch=setInterval(()=>{
-        if(!alive||log.children.length<6) return;
-        const k=Math.floor(Math.random()*log.children.length);
-        const el=log.children[k];
-        if(el.className==="msg") return;
+    const push=(txt,cls)=>{
+      const d=document.createElement("div");
+      if(cls) d.className=cls;
+      d.textContent=txt;
+      log.appendChild(d);
+      if(log.children.length>200) log.removeChild(log.firstChild);
+      log.scrollTop=log.scrollHeight;
+      return d;
+    };
+
+    function burst(){
+      if(!alive) return;
+      const k=1+Math.floor(Math.random()*4);          // 一次 1–4 行
+      for(let b=0;b<k;b++){
+        step++;
+        const msgEvery=18+Math.floor(Math.random()*14);
+        if(step%msgEvery===0&&mi<MSG.length){
+          const bad=Math.random()<0.5;
+          push(bad?corrupt(">> "+MSG[mi],0.28):(">> "+MSG[mi]), bad?"msg bad":"msg");
+          if(!bad) mi++;
+        }else{
+          const cls=[];
+          if(Math.random()<0.55) cls.push(CLS[Math.floor(Math.random()*CLS.length)]);
+          if(Math.random()<0.06) cls.push("big");
+          if(Math.random()<0.10) cls.push("ind2");
+          if(Math.random()<0.16) cls.push("ind1");
+          push(codeLine(), cls.join(" "));
+        }
+      }
+      setTimeout(burst, 14+Math.random()*90);          // 时快时慢
+    }
+    setTimeout(burst, 60);
+
+    const glitch=setInterval(()=>{
+      if(!alive||log.children.length<8) return;
+      for(let q=0;q<2;q++){
+        const el=log.children[Math.floor(Math.random()*log.children.length)];
+        if(!el||el.className.indexOf("msg")>=0) continue;
         const t=el.textContent;
-        if(!t) return;
+        if(!t) continue;
         const j=Math.floor(Math.random()*t.length);
-        el.textContent=t.slice(0,j)+(Math.random()<0.5?" ":"▒")+t.slice(j+1);
-      },110);
+        el.textContent=t.slice(0,j)+RCHAR()+t.slice(j+1);
+      }
+    },80);
 
-      setTimeout(()=>{
-        clearInterval(feed); clearInterval(glitch);
-        let k=0;
-        const flood=setInterval(()=>{
-          push(">> "+MSG[(k++)%MSG.length],"msg");
-          if(k>26){ clearInterval(flood); endNow(); }
-        },70);
-      },6200);
+    setTimeout(()=>{
+      clearInterval(glitch); alive=false;
+      let k=0;
+      const flood=setInterval(()=>{
+        const bad=Math.random()<0.45;
+        push(bad?corrupt(">> "+MSG[k%MSG.length],0.2):(">> "+MSG[k%MSG.length]), bad?"msg bad":"msg");
+        k++;
+        if(k>30){ clearInterval(flood); endNow(); }
+      },55);
+    },6600);
   }, 900);
 
   function endNow(){
     setTimeout(()=>{
-      const rain=()=>{
-        const CH="アイウエオカキクケコサシスセソタチツテトナニヌネノ0123456789ABCDEF{}<>/*#@%";
-        const cols=Math.max(30,Math.floor(W/11));
-        const drops=new Array(cols).fill(0).map(()=>Math.random()*H/16);
-        const spds=new Array(cols).fill(0).map(()=>0.9+Math.random()*1.6);
-        let on=true;
-        (function loop(){
-          if(!on) return;
-          c2.fillStyle="rgba(4,0,0,0.13)"; c2.fillRect(0,0,W,H);
-          c2.font="15px ui-monospace,monospace";
-          for(let k=0;k<cols;k++){
-            const ch=CH[Math.floor(Math.random()*CH.length)];
-            const x=k*11, y=drops[k]*16;
-            if(y>-20&&y<H+20){
-              c2.fillStyle=Math.random()<0.09?"#ffe6e6":(Math.random()<0.55?"#ff3b3b":"#b01616");
-              c2.fillText(ch,x,y);
-            }
-            drops[k]+=spds[k];
-            if(drops[k]*16>H+40) drops[k]=-Math.random()*8;
+      const CH="アイウエオカキクケコサシスセソタチツテトナニヌネノ0123456789ABCDEF{}<>/*#@%";
+      const cols=Math.max(30,Math.floor(W/11));
+      const drops=new Array(cols).fill(0).map(()=>Math.random()*H/16);
+      const spds=new Array(cols).fill(0).map(()=>0.9+Math.random()*1.6);
+      let on=true;
+      (function loop(){
+        if(!on) return;
+        c2.fillStyle="rgba(4,0,0,0.13)"; c2.fillRect(0,0,W,H);
+        c2.font="15px ui-monospace,monospace";
+        for(let k=0;k<cols;k++){
+          const ch=CH[Math.floor(Math.random()*CH.length)];
+          const x=k*11, y=drops[k]*16;
+          if(y>-20&&y<H+20){
+            c2.fillStyle=Math.random()<0.09?"#ffe6e6":(Math.random()<0.55?"#ff3b3b":"#b01616");
+            c2.fillText(ch,x,y);
           }
-          requestAnimationFrame(loop);
-        })();
-        setTimeout(()=>{
-          on=false;
-          c2.fillStyle="#000"; c2.fillRect(0,0,W,H);
-          document.body.classList.remove("seized");
-          endEl.innerHTML="这一次，是它在看你。<br><span style=\"font-size:11px;letter-spacing:.2em;opacity:.45\">刷新页面，从头再来</span>";
-          endEl.classList.add("on");
-        },2100);
-      };
-      rain();
-    }, 300);
+          drops[k]+=spds[k];
+          if(drops[k]*16>H+40) drops[k]=-Math.random()*8;
+        }
+        requestAnimationFrame(loop);
+      })();
+      setTimeout(()=>{
+        on=false;
+        c2.fillStyle="#000"; c2.fillRect(0,0,W,H);
+        document.body.classList.remove("seized");
+        endEl.innerHTML="这一次，是它在看你。<br><span style=\"font-size:11px;letter-spacing:.2em;opacity:.45\">刷新页面，从头再来</span>";
+        endEl.classList.add("on");
+      },2100);
+    }, 260);
   }
 }
 
