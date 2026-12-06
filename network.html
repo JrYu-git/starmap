@@ -759,17 +759,35 @@ const yearOf=t=>Y0+t*YPT;
 /* ── 星系内战斗：纯函数，同一个 seed 一定得到同一场战斗 ──
    自由机动：每艘船自己找目标、自己冲、自己撤。wantTrace 只影响是否记录轨迹，
    不影响任何一次随机数消耗，所以宏观和回放算出来的结果完全一致。 */
+/* 先判定，再演出：胜负和战损在这里就定死了 */
+function verdictOf(aPow,dPow){
+  const A=Math.max(0.01,aPow), D=Math.max(0.01,dPow);
+  const ratio=A/(A+D);                    // 攻方份额
+  const win=ratio>0.5?1:-1;               // 谁占优谁赢，没有随机
+  const edge=Math.abs(ratio-0.5)*2;       // 0 势均力敌 → 1 碾压
+  const hi=clamp(0.46-0.40*edge,0.05,0.55);   // 赢家战损
+  const lo=clamp(0.55+0.34*edge,0.55,0.92);   // 输家战损
+  return {ratio,win,edge,
+    aLoss: win>0?hi:lo,
+    dLoss: win>0?lo:hi};
+}
+
 function resolveBattle(seed,aPow,dPow,wantTrace){
   const rng=mulberry32((seed>>>0)||1);
-  const na=clamp(2+Math.round(aPow/2.4),2,5);
-  const nd=clamp(2+Math.round(dPow/2.4),2,5);
+  const V=verdictOf(aPow,dPow);
+  const na=clamp(2+Math.round(aPow/1.1),3,12);
+  const nd=clamp(2+Math.round(dPow/1.1),3,12);
   const U=[];
   const mk=(side,i,n,pow)=>{
+    const winner=(side===0)===(V.win>0);
+    const e=V.edge;
+    const hpMul=(winner?1+0.75*e:1-0.22*e);
+    const dmgMul=(winner?1+0.40*e:1-0.28*e);
     U.push({
-      side, x:side?160:-160, y:(i-(n-1)/2)*34+(rng()-0.5)*14, z:(rng()-0.5)*70,
+      side, x:side?160:-160, y:(i-(n-1)/2)*26+(rng()-0.5)*14, z:(rng()-0.5)*70,
       vx:0, vy:0, vz:0,
-      hp:100, max:100,
-      dmg:4.0+pow*0.85,
+      hp:100*hpMul, max:100*hpMul,
+      dmg:(4.0+pow*0.85)*dmgMul,
       range:96+pow*3.2,
       spd:20+pow*1.1,
       cd:1+Math.floor(rng()*2),
@@ -933,12 +951,14 @@ function resolveBattle(seed,aPow,dPow,wantTrace){
   const aLeft=standing(0), dLeft=standing(1);
   let aHp=0,dHp=0;
   for(const u of U){ if(u.state>=2) continue; if(u.side) dHp+=u.hp; else aHp+=u.hp; }
-  const win=(dLeft===0&&aLeft>0)?1:(aLeft===0&&dLeft>0)?-1:
-            (aHp>dHp*1.15?1:(dHp>aHp*1.15?-1:0));
-  // 撤离的算作损失
-  const aLoss=1-(aLeft/na);
-  const dLoss=1-(dLeft/nd);
-  return {win,atkLoss:aLoss,defLoss:dLoss,na,nd,rounds:wantTrace?trace.length:round,trace};
+  // 演出结果只做参考，真正的胜负用战前判定
+  const aLoss=V.aLoss, dLoss=V.dLoss;
+  return {win:V.win,atkLoss:aLoss,defLoss:dLoss,na,nd,
+          rounds:wantTrace?trace.length:round,trace,verdict:V,simWin:win0()};
+  function win0(){
+    return (dLeft===0&&aLeft>0)?1:(aLeft===0&&dLeft>0)?-1:
+           (aHp>dHp*1.15?1:(dHp>aHp*1.15?-1:0));
+  }
 }
 
 function pickHomes(rng,g,n){
@@ -3410,7 +3430,13 @@ function openBattle(bs,ap,dp,node,civ,civ2){
   $("bt-scrub").max=Math.max(1,res.trace.length-1);
   $("bt-scrub").value=0;
   const w=res.win>0?A:res.win<0?B:"两败";
-  $("bt-res").textContent=`${w} ${res.win>0?"胜":res.win<0?"守住了":"未分胜负"} · 损失 ${Math.round(res.atkLoss*100)}% / ${Math.round(res.defLoss*100)}%`;
+  {
+    const V=res.verdict||{ratio:0.5,edge:0};
+    const adv=Math.round(V.ratio*100);
+    $("bt-res").textContent=
+      `${ap.toFixed(1)} : ${dp.toFixed(1)} · 优势 ${adv}% · `+
+      `损失 ${Math.round(res.atkLoss*100)}% / ${Math.round(res.defLoss*100)}%`;
+  }
   btSetSpeed(parseFloat($("bt-spd").value));
 }
 function requestClose(){
