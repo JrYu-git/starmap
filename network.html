@@ -3838,7 +3838,7 @@ function drawSystemScene(fr,cur,prev,r,now){
         if(Math.abs(dx)+Math.abs(dy)+Math.abs(dz)>0.3) fwd=[dx,dy,dz];
       }
       if(!fwd) fwd=atk?[1,0,0]:[-1,0,0];
-      drawShip3D(u[0],u[1],u[2],fwd,atk?"#7fdcff":"#ffb347",u[3]/100,atk,now,i,u[4]===2,sz,sx,sy,fr);
+      drawShip3D(u[0],u[1],u[2],fwd,atk?"#7fdcff":"#ffb347",u[3]/100,atk,now,i,u[4]===2,sz,sx,sy,fr+al);
     }
   }
 
@@ -3992,6 +3992,12 @@ const FORM_BASE=[
   {n:2, o:[ 0.35, 2.10, 0.15], st:[-0.85, 0.85, 0.00], sz:[0.45, 0.45]},
   {n:3, o:[ 0.35,-2.10,-0.15], st:[-0.70,-0.70, 0.00], sz:[0.34,0.34,0.34]}
 ];
+function lerpForm(A,B,t){
+  return A.map((g,k)=>({n:g.n, sz:g.sz,
+    o:[g.o[0]+(B[k].o[0]-g.o[0])*t, g.o[1]+(B[k].o[1]-g.o[1])*t, g.o[2]+(B[k].o[2]-g.o[2])*t],
+    st:[g.st[0]+(B[k].st[0]-g.st[0])*t, g.st[1]+(B[k].st[1]-g.st[1])*t, g.st[2]+(B[k].st[2]-g.st[2])*t]}));
+}
+
 /* 三种姿态：0 收拢 / 1 散开 / 2 雁行 */
 function formOf(mode){
   if(mode===0) return FORM_BASE.map((g,k)=>k===0?g:
@@ -4006,9 +4012,15 @@ const hash2=(a,b)=>{ let h=(a*374761393+b*668265263)&0x7fffffff; h=(h^(h>>13))*1
 
 function drawShip3D(px,py,pz,fwd,col,hp,atk,now,i,retire,sz,sx,sy,fr){
   const bs=basisOf(fwd);
-  // 姿态每 14 帧换一次，各舰各自随机
-  const mode=Math.floor(hash2(i*7+3,Math.floor((fr||0)/14))*3);
-  const FORM=formOf(mode);
+  /* 姿态：每 80 帧换一次，用 26 帧平滑过渡——看得见阵型在变 */
+  const tf=fr||0;
+  const SEG=80;
+  const seg=Math.floor(tf/SEG);
+  const mA=Math.floor(hash2(i*7+3,seg)*3);
+  const mB=Math.floor(hash2(i*7+3,seg+1)*3);
+  const tt=clamp((tf-seg*SEG)/26,0,1);
+  const ease=tt*tt*(3-2*tt);
+  const FORM=(mA===mB)?formOf(mA):lerpForm(formOf(mA),formOf(mB),ease);
   const sc=(sz||20)/20;
   const k=2.2*sc;
   const alpha=retire?0.5:1;
@@ -4018,19 +4030,19 @@ function drawShip3D(px,py,pz,fwd,col,hp,atk,now,i,retire,sz,sx,sy,fr){
   for(const G of FORM){
     for(let j=0;j<G.n;j++){
       const lf=G.o[0]+G.st[0]*j, lr=G.o[1]+G.st[1]*j, lu=G.o[2]+G.st[2]*j;
-      // 每艘船自己的抖动：位置和横滚都在乱动
-      const hh=hash2(i*31+j*17,Math.floor((now||0)/260));
-      const jit=1.6+hh*2.2;
-      const jx=(hash2(i+j*5,Math.floor((now||0)/180))-0.5)*jit;
-      const jy=(hash2(i+j*9+1,Math.floor((now||0)/210))-0.5)*jit;
-      const jz=(hash2(i+j*13+2,Math.floor((now||0)/240))-0.5)*jit;
+      // 抖动改用帧号驱动：连续、可暂停
+      const ph=tf*0.09 + i*1.7 + j*1.3;
+      const amp=1.5;
+      const jx=Math.sin(ph)*amp;
+      const jy=Math.sin(ph*1.31+1.7)*amp;
+      const jz=Math.sin(ph*0.87+3.1)*amp;
       const wx=px+(f[0]*(lf+jx)+r[0]*(lr+jy)+u[0]*(lu+jz))*k*1.0;
       const wy=py+(f[1]*(lf+jx)+r[1]*(lr+jy)+u[1]*(lu+jz))*k*1.0;
       const wz=pz+(f[2]*(lf+jx)+r[2]*(lr+jy)+u[2]*(lu+jz))*k*1.0;
       const size=G.sz[j]*k;
       const isFlag=(G===FORM[0]&&j===0);
-      // 横滚
-      const roll=(hash2(i*23+j*7,Math.floor((now||0)/300))-0.5)*1.1;
+      // 横滚：同样是帧号驱动的连续摆动
+      const roll=Math.sin(tf*0.045 + i*2.1 + j*0.9)*0.42;
       const bb=rollBasis(bs,roll);
       const p=drawHull(wx,wy,wz,bb,size,1.25,1.1,col,alpha*(isFlag?1:0.9),sx,sy,!isFlag);
       if(isFlag) nose=p;
