@@ -3862,8 +3862,8 @@ const HULL_V=[
   [ 0.02,-0.30, 0.02],            // 12 右翼根前
   [-0.18,-0.74, 0.00],            // 13 右翼尖前
   [-0.58,-0.74, 0.00],            // 14 右翼尖后
-  [-0.40, 0.00, 0.16],            // 15 垂尾前
-  [-0.56, 0.00, 0.24],            // 16 垂尾顶
+  [-0.42, 0.00, 0.14],            // 15 垂尾前
+  [-0.58, 0.00, 0.18],            // 16 垂尾顶
   [-0.64, 0.00, 0.12]             // 17 垂尾后
 ];
 const HULL_F=[
@@ -3874,94 +3874,111 @@ const HULL_F=[
   [4,12,13,14],[4,14,8],                       // 右翼
   [5,15,16,17]                                 // 垂尾
 ];
-function drawShip3D(px,py,pz,fwd,col,hp,atk,now,i,retire,sz,sx,sy){
+/* 由前向向量造一组基：前 / 右 / 上 */
+function basisOf(fwd){
   const L=Math.hypot(fwd[0],fwd[1],fwd[2])||1;
   const fx=fwd[0]/L, fy=fwd[1]/L, fz=fwd[2]/L;
-  // right = up × fwd, up=(0,1,0)
   let rx=fz, ry=0, rz=-fx;
-  const rl=Math.hypot(rx,ry,rz)||1;
-  rx/=rl; rz/=rl;
-  if(rl<0.2){ rx=1; ry=0; rz=0; }        // 正上/正下时退化成固定朝向
+  const rl=Math.hypot(rx,ry,rz);
+  if(rl<0.2){ rx=1; ry=0; rz=0; } else { rx/=rl; rz/=rl; }
   const ux=fy*rz-fz*ry, uy=fz*rx-fx*rz, uz=fx*ry-fy*rx;
-  const sc=(sz||20)/20;
-  const k=2.6*sc;                         // 世界尺度（船要比轨迹更醒目）
-  const P=v=>{
-    const wx=px+(fx*v[0]+rx*v[1]+ux*v[2])*k;
-    const wy=py+(fy*v[0]+ry*v[1]+uy*v[2])*k;
-    const wz=pz+(fz*v[0]+rz*v[1]+uz*v[2])*k;
-    return bproj(wx,wy,wz,sx,sy);
-  };
+  return {f:[fx,fy,fz], r:[rx,ry,rz], u:[ux,uy,uz]};
+}
+
+/* 画一艘船。k 是世界尺度，str 是长宽比，sp 是翼展比 */
+function drawHull(px,py,pz,bs,k,str,sp,col,alpha,sx,sy,noFlame){
+  const f=bs.f,r=bs.r,u=bs.u;
+  const P=v=>bproj(
+    px+(f[0]*v[0]*str+r[0]*v[1]*sp+u[0]*v[2])*k,
+    py+(f[1]*v[0]*str+r[1]*v[1]*sp+u[1]*v[2])*k,
+    pz+(f[2]*v[0]*str+r[2]*v[1]*sp+u[2]*v[2])*k, sx,sy);
   const pts=HULL_V.map(P);
-  if(pts.some(q=>!q)) return;
-  // 光照
+  if(pts.some(q=>!q)) return null;
   const lx=0.45,ly=0.78,lz=-0.44;
   const faces=[];
-  const addFace=(idx,base)=>{
-    let cx=0,cy=0,cz=0;
-    for(const j of idx){ cx+=HULL_V[j][0]; cy+=HULL_V[j][1]; cz+=HULL_V[j][2]; }
-    cx/=idx.length; cy/=idx.length; cz/=idx.length;
+  for(const idx of HULL_F){
     const a=HULL_V[idx[0]], b=HULL_V[idx[1]], c=HULL_V[idx[2]];
     let nx=(b[1]-a[1])*(c[2]-a[2])-(b[2]-a[2])*(c[1]-a[1]);
     let ny=(b[2]-a[2])*(c[0]-a[0])-(b[0]-a[0])*(c[2]-a[2]);
     let nz=(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);
     const nl=Math.hypot(nx,ny,nz)||1; nx/=nl; ny/=nl; nz/=nl;
-    // 视线方向（局部近似：从机尾指向机头）
-    const toCam=(cx*fx+cy*fy+cz*fz);
-    if(toCam>0 && idx.length>3) { /* 背向，交给背面剔除 */ }
     const dot=nx*lx+ny*ly+nz*lz;
     const lit=0.30+0.70*Math.max(0,dot);
     let zavg=0; for(const j of idx) zavg+=pts[j].z;
-    zavg/=idx.length;
-    faces.push({idx,lit,zavg,base});
-  };
-  for(const f of HULL_F) addFace(f,col);
-  faces.sort((a,b)=>b.zavg-a.zavg);
-  ctx.globalAlpha=retire?0.5:1;
-  for(const f of faces){
-    const c=f.base;
+    faces.push({idx,lit,zavg,zavg2:zavg/idx.length});
+  }
+  faces.sort((a,b)=>b.zavg2-a.zavg2);
+  ctx.globalAlpha=alpha;
+  const rgb=col.match(/[0-9a-fA-F]{2}/g)||["ff","ff","ff"];
+  const cr=parseInt(rgb[0],16),cg=parseInt(rgb[1],16),cb=parseInt(rgb[2],16);
+  for(const fa of faces){
     ctx.beginPath();
-    for(let j=0;j<f.idx.length;j++){
-      const q=pts[f.idx[j]];
+    for(let j=0;j<fa.idx.length;j++){
+      const q=pts[fa.idx[j]];
       if(j===0) ctx.moveTo(q.x,q.y); else ctx.lineTo(q.x,q.y);
     }
     ctx.closePath();
-    const shade=Math.round(255*f.lit);
-    // 基色 × 明暗
-    const rgb=c.match(/[0-9a-fA-F]{2}/g)||["ff","ff","ff"];
-    const r=parseInt(rgb[0],16),g=parseInt(rgb[1],16),b=parseInt(rgb[2],16);
-    const kk=0.22+f.lit*0.85;
-    ctx.fillStyle=`rgb(${Math.min(255,r*kk)|0},${Math.min(255,g*kk)|0},${Math.min(255,b*kk)|0})`;
+    const kk=0.20+fa.lit*0.9;
+    ctx.fillStyle=`rgb(${Math.min(255,cr*kk)|0},${Math.min(255,cg*kk)|0},${Math.min(255,cb*kk)|0})`;
     ctx.fill();
-    ctx.strokeStyle=`rgba(${r},${g},${b},.55)`;
-    ctx.lineWidth=0.7;
+    ctx.strokeStyle=`rgba(${cr},${cg},${cb},.45)`;
+    ctx.lineWidth=0.6;
     ctx.stroke();
   }
   ctx.globalAlpha=1;
-  // 尾焰
-  const tail=P([-0.9,0,0]), nose=P([1.0,0,0]);
-  if(tail&&nose){
-    ctx.globalCompositeOperation="lighter";
-    const dx=nose.x-tail.x, dy=nose.y-tail.y;
-    const dl=Math.hypot(dx,dy)||1;
-    const L2=(10+hp*22)*(sc);
-    const gx=tail.x-dx/dl*L2, gy=tail.y-dy/dl*L2;
-    const grd=ctx.createLinearGradient(tail.x,tail.y,gx,gy);
-    grd.addColorStop(0,rgba(atk?"#7fdcff":"#ffb347",.6));
-    grd.addColorStop(1,rgba(atk?"#7fdcff":"#ffb347",0));
-    ctx.fillStyle=grd;
-    const nx2=-dy/dl*2.4*sc, ny2=dx/dl*2.4*sc;
-    ctx.beginPath();ctx.moveTo(tail.x+nx2,tail.y+ny2);
-    ctx.lineTo(gx,gy);ctx.lineTo(tail.x-nx2,tail.y-ny2);ctx.closePath();ctx.fill();
-    ctx.globalCompositeOperation="source-over";
+  if(!noFlame){
+    const tail=P([-0.9,0,0]), nose=P([1.0,0,0]);
+    if(tail&&nose){
+      ctx.globalCompositeOperation="lighter";
+      const dx=nose.x-tail.x, dy=nose.y-tail.y, dl=Math.hypot(dx,dy)||1;
+      const L2=26*k;
+      const gx=tail.x-dx/dl*L2, gy=tail.y-dy/dl*L2;
+      const grd=ctx.createLinearGradient(tail.x,tail.y,gx,gy);
+      grd.addColorStop(0,rgba(col,.55));
+      grd.addColorStop(1,rgba(col,0));
+      ctx.fillStyle=grd;
+      const nx2=-dy/dl*2.2*k, ny2=dx/dl*2.2*k;
+      ctx.beginPath();ctx.moveTo(tail.x+nx2,tail.y+ny2);
+      ctx.lineTo(gx,gy);ctx.lineTo(tail.x-nx2,tail.y-ny2);ctx.closePath();ctx.fill();
+      ctx.globalCompositeOperation="source-over";
+    }
   }
+  return P([1.0,0,0]);
+}
+
+/* 一支舰队：1 母舰 + 1 巡洋 + 2 护卫 + 3 舰载机 */
+const SQ_OFF=[
+  [-0.60, 1.15, 0.18, 0.30, 0.55],   // 巡洋（略后）
+  [-0.95, 0.75,-0.22, 0.24, 0.60],   // 护卫
+  [-0.55,-1.05, 0.26, 0.24, 0.60],   // 护卫
+  [ 0.10, 0.62, 0.08, 0.13, 0.50],   // 机
+  [-0.20,-0.70,-0.14, 0.13, 0.50],   // 机
+  [-1.15, 0.10, 0.30, 0.13, 0.50]    // 机
+];
+
+function drawShip3D(px,py,pz,fwd,col,hp,atk,now,i,retire,sz,sx,sy){
+  const bs=basisOf(fwd);
+  const sc=(sz||20)/20;
+  const k=2.2*sc;
+  const alpha=retire?0.5:1;
+  // 小弟先画（远），旗舰最后
+  for(const o of SQ_OFF){
+    const wx=px+(bs.f[0]*o[0]+bs.r[0]*o[1]+bs.u[0]*o[2])*k*1.05;
+    const wy=py+(bs.f[1]*o[0]+bs.r[1]*o[1]+bs.u[1]*o[2])*k*1.05;
+    const wz=pz+(bs.f[2]*o[0]+bs.r[2]*o[1]+bs.u[2]*o[2])*k*1.05;
+    drawHull(wx,wy,wz,bs,k*o[3],1.0,1.0,col,alpha*0.85,sx,sy,true);
+  }
+  const nose=drawHull(px,py,pz,bs,k*1.0,1.25,1.1,col,alpha,sx,sy,false);
   // 血条
-  const bw=13*sc;
-  ctx.globalAlpha=retire?0.35:1;
-  ctx.fillStyle="rgba(255,255,255,.12)";
-  ctx.fillRect(nose.x-bw,nose.y-16*sc,bw*2,2);
-  ctx.fillStyle=atk?"rgba(127,220,255,.9)":"rgba(255,179,71,.9)";
-  ctx.fillRect(nose.x-bw,nose.y-16*sc,bw*2*hp,2);
-  ctx.globalAlpha=1;
+  if(nose){
+    const bw=13*sc;
+    ctx.globalAlpha=retire?0.35:1;
+    ctx.fillStyle="rgba(255,255,255,.12)";
+    ctx.fillRect(nose.x-bw,nose.y-16*sc,bw*2,2);
+    ctx.fillStyle=atk?"rgba(127,220,255,.9)":"rgba(255,179,71,.9)";
+    ctx.fillRect(nose.x-bw,nose.y-16*sc,bw*2*hp,2);
+    ctx.globalAlpha=1;
+  }
 }
 
 function drawShip(x,y,ang,col,hp,atk,now,i,retire,sz){
