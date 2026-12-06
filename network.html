@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>星图 · 推演台 v0.9.2</title>
-<!-- v0.9.2 · 2026-12-07 · 基线 archive/network-v0.9.1-2026-12-07.html -->
+<title>星图 · 推演台 v0.9.3</title>
+<!-- v0.9.3 · 2026-12-07 · 基线 archive/network-v0.9.2-2026-12-07.html -->
 <style>
   :root{
     --ink:#e6ecf6;
@@ -3929,65 +3929,111 @@ function rollBasis(bs,ang){
     u:[u[0]*c-r[0]*s2, u[1]*c-r[1]*s2, u[2]*c-r[2]*s2]};
 }
 
-/* 画一艘船。k 是世界尺度，str 是长宽比，sp 是翼展比 */
-function drawHull(px,py,pz,bs,k,str,sp,col,alpha,sx,sy,noFlame){
-  const f=bs.f,r=bs.r,u=bs.u;
-  const P=v=>bproj(
-    px+(f[0]*v[0]*str+r[0]*v[1]*sp+u[0]*v[2])*k,
-    py+(f[1]*v[0]*str+r[1]*v[1]*sp+u[1]*v[2])*k,
-    pz+(f[2]*v[0]*str+r[2]*v[1]*sp+u[2]*v[2])*k, sx,sy);
-  const pts=HULL_V.map(P);
-  if(pts.some(q=>!q)) return null;
-  const lx=0.45,ly=0.78,lz=-0.44;
-  const faces=[];
+/* 画一艘船。全部用复用的缓冲区，避免每帧几千个对象（那是卡顿的来源） */
+const _hx=new Float32Array(18), _hy=new Float32Array(18), _hz=new Float32Array(18);
+const _fd=new Float32Array(14), _fl=new Float32Array(14);
+const _ord=new Int32Array(14);
+const _rgbCache=new Map();
+function rgbOf(col){
+  let v=_rgbCache.get(col);
+  if(!v){ const m=col.match(/[0-9a-fA-F]{2}/g)||["ff","ff","ff"];
+    v=[parseInt(m[0],16),parseInt(m[1],16),parseInt(m[2],16)]; _rgbCache.set(col,v); }
+  return v;
+}
+/* 面法线在局部空间是常量，预算一次 */
+const _fn=(()=>{
+  const out=[];
   for(const idx of HULL_F){
     const a=HULL_V[idx[0]], b=HULL_V[idx[1]], c=HULL_V[idx[2]];
     let nx=(b[1]-a[1])*(c[2]-a[2])-(b[2]-a[2])*(c[1]-a[1]);
     let ny=(b[2]-a[2])*(c[0]-a[0])-(b[0]-a[0])*(c[2]-a[2]);
     let nz=(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);
-    const nl=Math.hypot(nx,ny,nz)||1; nx/=nl; ny/=nl; nz/=nl;
-    const dot=nx*lx+ny*ly+nz*lz;
-    const lit=0.30+0.70*Math.max(0,dot);
-    let zavg=0; for(const j of idx) zavg+=pts[j].z;
-    faces.push({idx,lit,zavg,zavg2:zavg/idx.length});
+    const nl=Math.hypot(nx,ny,nz)||1;
+    let cz=0; for(const j of idx) cz+=HULL_V[j][2];
+    out.push([nx/nl,ny/nl,nz/nl,cz/idx.length]);
   }
-  faces.sort((a,b)=>b.zavg2-a.zavg2);
+  return out;
+})();
+
+function drawHull(px,py,pz,bs,k,str,sp,col,alpha,sx,sy,noFlame){
+  const f=bs.f,r=bs.r,u=bs.u;
+  const cy=Math.cos(battle.camYaw), sy2=Math.sin(battle.camYaw);
+  const cp=Math.cos(battle.camPitch), sp2=Math.sin(battle.camPitch);
+  const ox=battle.tx||0, oy=battle.ty||0, oz=battle.tz||0;
+  let ok=true, near=1e9;
+  for(let i=0;i<18;i++){
+    const v=HULL_V[i];
+    const wx=px+(f[0]*v[0]*str+r[0]*v[1]*sp+u[0]*v[2])*k-ox;
+    const wy=py+(f[1]*v[0]*str+r[1]*v[1]*sp+u[1]*v[2])*k-oy;
+    const wz=pz+(f[2]*v[0]*str+r[2]*v[1]*sp+u[2]*v[2])*k-oz;
+    const x1=wx*cy-wz*sy2, z1=wx*sy2+wz*cy;
+    const y2=wy*cp-z1*sp2, z2=wy*sp2+z1*cp;
+    const zc=z2+battle.camDist;
+    if(zc<1){ ok=false; break; }
+    const sc=battleFocal/zc;
+    _hx[i]=W*0.5+x1*sc+sx; _hy[i]=H*0.45-y2*sc+sy; _hz[i]=zc;
+    if(zc<near) near=zc;
+  }
+  if(!ok) return null;
+  const rgb=rgbOf(col);
+  /* 太远就退化成一个点，别画 14 个面 */
+  const pxSize=k*battleFocal/near;
+  if(pxSize<5){
+    ctx.globalAlpha=alpha*0.9;
+    ctx.fillStyle=`rgb(${rgb[0]},${rgb[1]},${rgb[2]})`;
+    ctx.fillRect((_hx[0]+_hx[6])*0.5-1,(_hy[0]+_hy[6])*0.5-1,2,2);
+    ctx.globalAlpha=1;
+    return {x:_hx[0],y:_hy[0]};
+  }
+  const lx=0.45,ly=0.78,lz=-0.44;
+  for(let fi=0;fi<14;fi++){
+    const fn=_fn[fi];
+    // 把局部法线转到世界：用基向量点乘
+    const nx=fn[0]*(f[0]*lx+f[1]*ly+f[2]*lz)+fn[1]*(r[0]*lx+r[1]*ly+r[2]*lz)+fn[2]*(u[0]*lx+u[1]*ly+u[2]*lz);
+    _fl[fi]=0.30+0.70*Math.max(0,nx);
+    const idx=HULL_F[fi];
+    let z=0; for(const j of idx) z+=_hz[j];
+    _fd[fi]=z/idx.length;
+    _ord[fi]=fi;
+  }
+  // 插入排序（14 个，远的先画）
+  for(let i=1;i<14;i++){
+    const v=_ord[i]; let j=i-1;
+    while(j>=0&&_fd[_ord[j]]< _fd[v]){ _ord[j+1]=_ord[j]; j--; }
+    _ord[j+1]=v;
+  }
   ctx.globalAlpha=alpha;
-  const rgb=col.match(/[0-9a-fA-F]{2}/g)||["ff","ff","ff"];
-  const cr=parseInt(rgb[0],16),cg=parseInt(rgb[1],16),cb=parseInt(rgb[2],16);
-  for(const fa of faces){
+  for(let q=0;q<14;q++){
+    const fi=_ord[q], idx=HULL_F[fi];
     ctx.beginPath();
-    for(let j=0;j<fa.idx.length;j++){
-      const q=pts[fa.idx[j]];
-      if(j===0) ctx.moveTo(q.x,q.y); else ctx.lineTo(q.x,q.y);
+    for(let j=0;j<idx.length;j++){
+      const p2=idx[j];
+      if(j===0) ctx.moveTo(_hx[p2],_hy[p2]); else ctx.lineTo(_hx[p2],_hy[p2]);
     }
     ctx.closePath();
-    const kk=0.20+fa.lit*0.9;
-    ctx.fillStyle=`rgb(${Math.min(255,cr*kk)|0},${Math.min(255,cg*kk)|0},${Math.min(255,cb*kk)|0})`;
+    const kk=0.20+_fl[fi]*0.9;
+    ctx.fillStyle=`rgb(${Math.min(255,rgb[0]*kk)|0},${Math.min(255,rgb[1]*kk)|0},${Math.min(255,rgb[2]*kk)|0})`;
     ctx.fill();
-    ctx.strokeStyle=`rgba(${cr},${cg},${cb},.45)`;
+    ctx.strokeStyle=`rgba(${rgb[0]},${rgb[1]},${rgb[2]},.45)`;
     ctx.lineWidth=0.6;
     ctx.stroke();
   }
   ctx.globalAlpha=1;
   if(!noFlame){
-    const tail=P([-0.9,0,0]), nose=P([1.0,0,0]);
-    if(tail&&nose){
-      ctx.globalCompositeOperation="lighter";
-      const dx=nose.x-tail.x, dy=nose.y-tail.y, dl=Math.hypot(dx,dy)||1;
-      const L2=26*k;
-      const gx=tail.x-dx/dl*L2, gy=tail.y-dy/dl*L2;
-      const grd=ctx.createLinearGradient(tail.x,tail.y,gx,gy);
-      grd.addColorStop(0,rgba(col,.55));
-      grd.addColorStop(1,rgba(col,0));
-      ctx.fillStyle=grd;
-      const nx2=-dy/dl*2.2*k, ny2=dx/dl*2.2*k;
-      ctx.beginPath();ctx.moveTo(tail.x+nx2,tail.y+ny2);
-      ctx.lineTo(gx,gy);ctx.lineTo(tail.x-nx2,tail.y-ny2);ctx.closePath();ctx.fill();
-      ctx.globalCompositeOperation="source-over";
-    }
+    const tx=_hx[0], ty=_hy[0];
+    ctx.globalCompositeOperation="lighter";
+    const dx=_hx[1]-tx, dy=_hy[1]-ty, dl=Math.hypot(dx,dy)||1;
+    const L2=26*k, gx=tx-dx/dl*L2, gy=ty-dy/dl*L2;
+    const grd=ctx.createLinearGradient(tx,ty,gx,gy);
+    grd.addColorStop(0,`rgba(${rgb[0]},${rgb[1]},${rgb[2]},.55)`);
+    grd.addColorStop(1,`rgba(${rgb[0]},${rgb[1]},${rgb[2]},0)`);
+    ctx.fillStyle=grd;
+    const nx2=-dy/dl*2.2*k, ny2=dx/dl*2.2*k;
+    ctx.beginPath();ctx.moveTo(tx+nx2,ty+ny2);
+    ctx.lineTo(gx,gy);ctx.lineTo(tx-nx2,ty-ny2);ctx.closePath();ctx.fill();
+    ctx.globalCompositeOperation="source-over";
   }
-  return P([1.0,0,0]);
+  return {x:_hx[1],y:_hy[1]};
 }
 
 /* 一支舰队 = 三组。组内姿态一致、等距排列；组与组之间错开 */
