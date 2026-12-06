@@ -3838,7 +3838,7 @@ function drawSystemScene(fr,cur,prev,r,now){
         if(Math.abs(dx)+Math.abs(dy)+Math.abs(dz)>0.3) fwd=[dx,dy,dz];
       }
       if(!fwd) fwd=atk?[1,0,0]:[-1,0,0];
-      drawShip3D(u[0],u[1],u[2],fwd,atk?"#7fdcff":"#ffb347",u[3]/100,atk,now,i,u[4]===2,sz,sx,sy);
+      drawShip3D(u[0],u[1],u[2],fwd,atk?"#7fdcff":"#ffb347",u[3]/100,atk,now,i,u[4]===2,sz,sx,sy,fr);
     }
   }
 
@@ -3915,6 +3915,16 @@ function basisOf(fwd){
   return {f:[fx,fy,fz], r:[rx,ry,rz], u:[ux,uy,uz]};
 }
 
+/* 绕前向轴滚一个角度 */
+function rollBasis(bs,ang){
+  if(!ang) return bs;
+  const c=Math.cos(ang), s2=Math.sin(ang);
+  const r=bs.r, u=bs.u;
+  return {f:bs.f,
+    r:[r[0]*c+u[0]*s2, r[1]*c+u[1]*s2, r[2]*c+u[2]*s2],
+    u:[u[0]*c-r[0]*s2, u[1]*c-r[1]*s2, u[2]*c-r[2]*s2]};
+}
+
 /* 画一艘船。k 是世界尺度，str 是长宽比，sp 是翼展比 */
 function drawHull(px,py,pz,bs,k,str,sp,col,alpha,sx,sy,noFlame){
   const f=bs.f,r=bs.r,u=bs.u;
@@ -3977,15 +3987,28 @@ function drawHull(px,py,pz,bs,k,str,sp,col,alpha,sx,sy,noFlame){
 }
 
 /* 一支舰队 = 三组。组内姿态一致、等距排列；组与组之间错开 */
-const FORM=[
-  // [组内舰数, 组起点(局部 f,r,u), 组内步长, 每艘尺寸]
-  {n:2, o:[ 0.00, 0.00, 0.00], st:[-1.55, 0.00, 0.00], sz:[1.00, 0.55]},  // 主力：母舰 + 巡洋，纵列
-  {n:2, o:[ 0.35, 2.10, 0.15], st:[-0.85, 0.85, 0.00], sz:[0.45, 0.45]},  // 右翼：两艘护卫，等距斜排
-  {n:3, o:[ 0.35,-2.10,-0.15], st:[-0.70,-0.70, 0.00], sz:[0.34,0.34,0.34]} // 左翼：三架舰载机，等距斜排
+const FORM_BASE=[
+  {n:2, o:[ 0.00, 0.00, 0.00], st:[-1.55, 0.00, 0.00], sz:[1.00, 0.55]},
+  {n:2, o:[ 0.35, 2.10, 0.15], st:[-0.85, 0.85, 0.00], sz:[0.45, 0.45]},
+  {n:3, o:[ 0.35,-2.10,-0.15], st:[-0.70,-0.70, 0.00], sz:[0.34,0.34,0.34]}
 ];
+/* 三种姿态：0 收拢 / 1 散开 / 2 雁行 */
+function formOf(mode){
+  if(mode===0) return FORM_BASE.map((g,k)=>k===0?g:
+    {n:g.n, sz:g.sz, o:[g.o[0]*0.8, g.o[1]*0.52, g.o[2]*0.7], st:[g.st[0]*0.8,g.st[1]*0.52,0]});
+  if(mode===1) return FORM_BASE.map((g,k)=>k===0?g:
+    {n:g.n, sz:g.sz, o:[g.o[0]*1.2, g.o[1]*1.45, g.o[2]*1.2], st:[g.st[0]*1.25,g.st[1]*1.45,0]});
+  // 雁行：三组沿机尾方向依次后错，形成斜线
+  return FORM_BASE.map((g,k)=>({n:g.n, sz:g.sz,
+    o:[g.o[0]-k*1.15, g.o[1]*1.05, g.o[2]], st:g.st}));
+}
+const hash2=(a,b)=>{ let h=(a*374761393+b*668265263)&0x7fffffff; h=(h^(h>>13))*1274126177; return (h&0x7fffffff)/0x7fffffff; };
 
-function drawShip3D(px,py,pz,fwd,col,hp,atk,now,i,retire,sz,sx,sy){
+function drawShip3D(px,py,pz,fwd,col,hp,atk,now,i,retire,sz,sx,sy,fr){
   const bs=basisOf(fwd);
+  // 姿态每 14 帧换一次，各舰各自随机
+  const mode=Math.floor(hash2(i*7+3,Math.floor((fr||0)/14))*3);
+  const FORM=formOf(mode);
   const sc=(sz||20)/20;
   const k=2.2*sc;
   const alpha=retire?0.5:1;
@@ -3995,12 +4018,21 @@ function drawShip3D(px,py,pz,fwd,col,hp,atk,now,i,retire,sz,sx,sy){
   for(const G of FORM){
     for(let j=0;j<G.n;j++){
       const lf=G.o[0]+G.st[0]*j, lr=G.o[1]+G.st[1]*j, lu=G.o[2]+G.st[2]*j;
-      const wx=px+(f[0]*lf+r[0]*lr+u[0]*lu)*k*1.0;
-      const wy=py+(f[1]*lf+r[1]*lr+u[1]*lu)*k*1.0;
-      const wz=pz+(f[2]*lf+r[2]*lr+u[2]*lu)*k*1.0;
+      // 每艘船自己的抖动：位置和横滚都在乱动
+      const hh=hash2(i*31+j*17,Math.floor((now||0)/260));
+      const jit=1.6+hh*2.2;
+      const jx=(hash2(i+j*5,Math.floor((now||0)/180))-0.5)*jit;
+      const jy=(hash2(i+j*9+1,Math.floor((now||0)/210))-0.5)*jit;
+      const jz=(hash2(i+j*13+2,Math.floor((now||0)/240))-0.5)*jit;
+      const wx=px+(f[0]*(lf+jx)+r[0]*(lr+jy)+u[0]*(lu+jz))*k*1.0;
+      const wy=py+(f[1]*(lf+jx)+r[1]*(lr+jy)+u[1]*(lu+jz))*k*1.0;
+      const wz=pz+(f[2]*(lf+jx)+r[2]*(lr+jy)+u[2]*(lu+jz))*k*1.0;
       const size=G.sz[j]*k;
       const isFlag=(G===FORM[0]&&j===0);
-      const p=drawHull(wx,wy,wz,bs,size,1.25,1.1,col,alpha*(isFlag?1:0.9),sx,sy,!isFlag);
+      // 横滚
+      const roll=(hash2(i*23+j*7,Math.floor((now||0)/300))-0.5)*1.1;
+      const bb=rollBasis(bs,roll);
+      const p=drawHull(wx,wy,wz,bb,size,1.25,1.1,col,alpha*(isFlag?1:0.9),sx,sy,!isFlag);
       if(isFlag) nose=p;
     }
   }
