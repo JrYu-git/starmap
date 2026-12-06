@@ -772,6 +772,8 @@ function verdictOf(aPow,dPow){
     dLoss: win>0?lo:hi};
 }
 
+const WS=0.58;          // 战场尺度：越小，舰队越挤
+
 function resolveBattle(seed,aPow,dPow,wantTrace){
   const rng=mulberry32((seed>>>0)||1);
   const V=verdictOf(aPow,dPow);
@@ -784,12 +786,12 @@ function resolveBattle(seed,aPow,dPow,wantTrace){
     const hpMul=(winner?1+0.75*e:1-0.22*e);
     const dmgMul=(winner?1+0.40*e:1-0.28*e);
     U.push({
-      side, x:side?160:-160, y:(i-(n-1)/2)*26+(rng()-0.5)*14, z:(rng()-0.5)*70,
+      side, x:(side?160:-160)*WS, y:((i-(n-1)/2)*26+(rng()-0.5)*14)*WS, z:(rng()-0.5)*70*WS,
       vx:0, vy:0, vz:0,
       hp:100*hpMul, max:100*hpMul,
       dmg:(4.0+pow*0.85)*dmgMul,
-      range:96+pow*3.2,
-      spd:20+pow*1.1,
+      range:(96+pow*3.2)*WS,
+      spd:(20+pow*1.1)*WS,
       cd:1+Math.floor(rng()*2),
       state:0,                       // 0 接近 1 交火 2 撤离 3 阵亡
       tgt:-1, think:0,
@@ -859,14 +861,14 @@ function resolveBattle(seed,aPow,dPow,wantTrace){
       if(nm){
         ax2/=nm; ay2/=nm; az2/=nm;
         const cdx=ax2-u.x, cdy=ay2-u.y, cdz=az2-u.z, cd=Math.hypot(cdx,cdy,cdz)||1;
-        if(cd>85){ ax+=cdx/cd*0.5; ay+=cdy/cd*0.5; az+=cdz/cd*0.5; }
+        if(cd>85*WS){ ax+=cdx/cd*0.5; ay+=cdy/cd*0.5; az+=cdz/cd*0.5; }
       }
       // 分离：贴太近就互推
       for(const o of U){
         if(o===u||o.state>=3) continue;
         const sx2=u.x-o.x, sy2=u.y-o.y, sz2=u.z-o.z;
         const sd=Math.hypot(sx2,sy2,sz2);
-        if(sd>0.1&&sd<60){ const w2=(60-sd)/60; ax-=sx2/sd*1.4*w2; ay-=sy2/sd*1.4*w2; az-=sz2/sd*1.4*w2; }
+        if(sd>0.1&&sd<60*WS){ const w2=(60*WS-sd)/(60*WS); ax-=sx2/sd*1.4*w2; ay-=sy2/sd*1.4*w2; az-=sz2/sd*1.4*w2; }
       }
       // 突进：远远的时候突然加速冲一段
       if(u.dashCd>0) u.dashCd--;
@@ -877,7 +879,7 @@ function resolveBattle(seed,aPow,dPow,wantTrace){
       let acc=u.spd*1.6*(u.dash>0?2.1:1);
       const rr=Math.hypot(u.x,u.y,u.z)||1;
       ax-=u.x/rr*4; ay-=u.y/rr*4; az-=u.z/rr*4;         // 回中
-      if(rr>150){ ax-=u.x/rr*30; ay-=u.y/rr*30; az-=u.z/rr*30; }
+      if(rr>150*WS){ ax-=u.x/rr*30; ay-=u.y/rr*30; az-=u.z/rr*30; }
       const am=Math.hypot(ax,ay,az)||1;
       ax/=am; ay/=am; az/=am;
       u.vx=(u.vx+ax*acc)*0.86;
@@ -887,7 +889,7 @@ function resolveBattle(seed,aPow,dPow,wantTrace){
       if(sp>u.spd){ u.vx*=u.spd/sp; u.vy*=u.spd/sp; u.vz*=u.spd/sp; }
       u.x+=u.vx; u.y+=u.vy; u.z+=u.vz;
       const rr2=Math.hypot(u.x,u.y,u.z);
-      if(rr2>185){ const k2=185/rr2; u.x*=k2; u.y*=k2; u.z*=k2; u.vx*=0.3; u.vy*=0.3; u.vz*=0.3; }
+      if(rr2>185*WS){ const k2=(185*WS)/rr2; u.x*=k2; u.y*=k2; u.z*=k2; u.vx*=0.3; u.vy*=0.3; u.vz*=0.3; }
 
       /* 开火 */
       if(--u.cd<=0){
@@ -919,7 +921,7 @@ function resolveBattle(seed,aPow,dPow,wantTrace){
         let dx=b.x-a.x, dy=b.y-a.y, dz=b.z-a.z;
         let dd=Math.hypot(dx,dy,dz);
         if(dd<1e-3){ dx=0.01; dy=0; dz=0; dd=0.01; }
-        const minD=26;
+        const minD=26*WS;
         if(dd<minD){
           const push=(minD-dd)*0.5, ux=dx/dd, uy=dy/dd, uz=dz/dd;
           a.x-=ux*push; a.y-=uy*push; a.z-=uz*push;
