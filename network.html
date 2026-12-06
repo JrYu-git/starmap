@@ -3681,16 +3681,18 @@ function drawSystemScene(fr,cur,prev,r,now){
     for(const u of U){ if(u[4]>=3) continue; gx+=u[0]; gy+=u[1]; gz+=u[2]; gn++; }
     if(gn){
       gx/=gn; gy/=gn; gz/=gn;
-      let spread=0;
+      /* 取"大多数船在哪"——用中位距离，别让一两条落后的船把镜头拽远 */
+      const ds=[];
       for(const u of U){ if(u[4]>=3) continue;
-        spread=Math.max(spread,Math.hypot(u[0]-gx,u[1]-gy,u[2]-gz)); }
-      spread=Math.max(spread,50);
-      const wantD=clamp(spread*3.4,130,320);
+        ds.push(Math.hypot(u[0]-gx,u[1]-gy,u[2]-gz)); }
+      ds.sort((a,b)=>a-b);
+      const pct=ds.length?ds[Math.floor(ds.length*0.6)]:50;
+      const wantD=clamp(pct*1.55+55,70,150);
       if(!battle.camInit){ battle.camInit=1; battle.tx=gx; battle.ty=gy; battle.tz=gz; battle.camDist=wantD; }
       battle.tx=(battle.tx||0)+(gx-(battle.tx||0))*0.22;
       battle.ty=(battle.ty||0)+(gy-(battle.ty||0))*0.22;
       battle.tz=(battle.tz||0)+(gz-(battle.tz||0))*0.22;
-      battle.camDist+=(wantD-battle.camDist)*0.18;
+      battle.camDist+=(wantD-battle.camDist)*0.22;
     }
   }
 
