@@ -772,7 +772,7 @@ function verdictOf(aPow,dPow){
     dLoss: win>0?lo:hi};
 }
 
-const WS=0.58;          // 战场尺度：越小，舰队越挤
+const WS=3.2;          // 战场尺度：越大，舰队之间越远          // 战场尺度：越小，舰队越挤
 
 function resolveBattle(seed,aPow,dPow,wantTrace){
   const rng=mulberry32((seed>>>0)||1);
@@ -3689,7 +3689,7 @@ function drawSystemScene(fr,cur,prev,r,now){
         ds.push(Math.hypot(u[0]-gx,u[1]-gy,u[2]-gz)); }
       ds.sort((a,b)=>a-b);
       const pct=ds.length?ds[Math.floor(ds.length*0.6)]:50;
-      const wantD=clamp(pct*1.55+55,70,150);
+      const wantD=clamp(pct*1.45+90,120,980);
       if(!battle.camInit){ battle.camInit=1; battle.tx=gx; battle.ty=gy; battle.tz=gz; battle.camDist=wantD; }
       battle.tx=(battle.tx||0)+(gx-(battle.tx||0))*0.22;
       battle.ty=(battle.ty||0)+(gy-(battle.ty||0))*0.22;
