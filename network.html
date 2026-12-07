@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>星图 · 推演台 v0.9.5</title>
-<!-- v0.9.5 · 2026-12-07 · 基线 archive/network-v0.9.4-2026-12-07.html -->
+<title>星图 · 推演台 v0.9.5-1</title>
+<!-- v0.9.5-1 · 2026-12-07 · 基线 archive/network-v0.9.5-2026-12-07.html -->
 <style>
   :root{
     --ink:#e6ecf6;
@@ -763,10 +763,12 @@ const yearOf=t=>Y0+t*YPT;
    不影响任何一次随机数消耗，所以宏观和回放算出来的结果完全一致。 */
 /* 先判定，再演出：胜负和战损在这里就定死了 */
 function verdictOf(aPow,dPow){
-  const A=Math.max(0.01,aPow), D=Math.max(0.01,dPow);
+  /* 投到"舰数"空间再比：舰队是集中起来的力量，守军摊在整颗行星上 */
+  const AB=1.0, TH=0.50;                  // 攻方不加成；过半才算赢
+  const A=(2+Math.max(0,aPow)/1.6)*AB, D=2+Math.max(0,dPow)/1.6;
   const ratio=A/(A+D);                    // 攻方份额
-  const win=ratio>0.5?1:-1;               // 谁占优谁赢，没有随机
-  const edge=Math.abs(ratio-0.5)*2;       // 0 势均力敌 → 1 碾压
+  const win=ratio>TH?1:-1;
+  const edge=win>0?(ratio-TH)/(1-TH):(TH-ratio)/TH;
   const hi=clamp(0.46-0.40*edge,0.05,0.55);   // 赢家战损
   const lo=clamp(0.55+0.34*edge,0.55,0.92);   // 输家战损
   return {ratio,win,edge,
@@ -1151,7 +1153,7 @@ function simulate(seed,nCivs,interventions){
       exp:clamp(base.exp*(0.75+rng()*0.55),0.2,1),
       aggr:clamp(base.aggr*0.7+0.28+rng()*0.3,0,1),
       list:[at],capital:at,hq:at,n:1,pop:pop[at],alive:true,wars:0,wary:0,peak:1,
-      founded:t,deadAt:-1,fleets:[{at,mov:null,str:kind==="rebel"?"1.15":1.0}]});
+      founded:t,deadAt:-1,fleets:[{at,mov:null,str:kind==="rebel"?1.15:1.0}]});
     owner[at]=id;
     for(let j=0;j<stars[at].planets.length;j++) hold[at*8+j]=id;
     return id;
@@ -1609,8 +1611,14 @@ function simulate(seed,nCivs,interventions){
     for(let a=0;a<MAXCIV;a++)for(let b=a+1;b<MAXCIV;b++){
       if(!atWar[a][b]) continue;
       const A=civs[a],B=civs[b];
-      if(!A||!B||!A.alive||!B.alive){ atWar[a][b]=0; continue; }
-      const last=warFlip[a][b]>=0?warFlip[a][b]:warStart[a][b];
+      if(!A||!B||!A.alive||!B.alive){
+        // 一方没了：把战争状态彻底清干净，否则下次宣战会立刻“厌战停火”
+        atWar[a][b]=0; warStart[a][b]=-1; warFlip[a][b]=-1;
+        warStreak[a][b]=null; warBreakBy[a][b]=-1; warBreakT[a][b]=-1;
+        continue;
+      }
+      const ws=warStart[a][b]>=0?warStart[a][b]:t;   // 起点坏了就当这一年开始
+      const last=Math.max(ws, warFlip[a][b]>=0?warFlip[a][b]:ws);
       const idle=t-last;                       // 前线静止了多少年
       const tired=t-warStart[a][b];            // 打了多少年
       // 静止 15 年以上才可能谈；打得越久越容易厌战；超过 120 年强制停
@@ -1750,7 +1758,11 @@ function simulate(seed,nCivs,interventions){
               ev("die",t,{civ:def.id,star:f.at,
                 txt:`<b>${def.short}</b> 灭亡。最后一条信号来自 ${nameOf(f.at)}。`});
               inherit(def,t);
-              for(let k=0;k<MAXCIV;k++) if(k!==c.id) atWar[Math.min(k,c.id)][Math.max(k,c.id)]=0;
+              for(let k=0;k<MAXCIV;k++) if(k!==c.id){
+                const x2=Math.min(k,c.id), y2=Math.max(k,c.id);
+                atWar[x2][y2]=0; warStart[x2][y2]=-1; warFlip[x2][y2]=-1;
+                warStreak[x2][y2]=null; warBreakBy[x2][y2]=-1; warBreakT[x2][y2]=-1;
+              }
             }else{
               const cc=cutCount(def);
               if(cc.n>=2){
@@ -4289,7 +4301,7 @@ if(Q.get("probe")){
 }
 if(Q.get("probe")){
   setTimeout(()=>{
-    $("diag").textContent=JSON.stringify({seed:SEED,ticks:sim.ticks,unified:sim.unified,N:N_TICKS,
+    $("diag").textContent=JSON.stringify({peace:sim.events.filter(e=>e.k==="peace").length,battles:sim.events.filter(e=>e.k==="battle").length,wars:sim.events.filter(e=>e.k==="war").length,seed:SEED,ticks:sim.ticks,unified:sim.unified,N:N_TICKS,
       alive:sim.civs.filter(c=>c.alive).length, unifyEv:sim.events.filter(e=>e.k==="unify").length,
       lastT:sim.events.length?sim.events[sim.events.length-1].t:0});
   },300);
