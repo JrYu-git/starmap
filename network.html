@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>星图 · 推演台 v0.9.4</title>
-<!-- v0.9.4 · 2026-12-07 · 基线 archive/network-v0.9.3-2026-12-07.html -->
+<title>星图 · 推演台 v0.9.5</title>
+<!-- v0.9.5 · 2026-12-07 · 基线 archive/network-v0.9.4-2026-12-07.html -->
 <style>
   :root{
     --ink:#e6ecf6;
@@ -3766,7 +3766,15 @@ function drawSystemScene(fr,cur,prev,r,now){
       if(!started){ctx.moveTo(q.x,q.y);started=true;} else ctx.lineTo(q.x,q.y);
     }
     ctx.strokeStyle="rgba(120,170,230,.10)";ctx.lineWidth=0.7;ctx.stroke();
-    const ang=st.id*1.1+i*1.9+fr*(0.012+0.006*i);
+    /* 公转：只看星系时按真实时间走，开普勒式——内圈快、外圈慢 */
+    let tt, w;
+    if(battle.sysOnly){
+      tt=orbitClock();
+      w=0.30/Math.pow(Math.max(1,R/70),1.5);
+    }else{
+      tt=fr; w=0.012+0.006*i;
+    }
+    const ang=st.id*1.1+i*1.9+tt*w;
     const q=bproj(Math.cos(ang)*R,0,Math.sin(ang)*R,sx,sy);
     if(q){
       drawPlanet(q,p,i===st.site,i,fr);
@@ -3995,6 +4003,14 @@ const PLANC={
   "气态":["#c9a26a","#ffe4b0"],
   "焦土":["#3a2a26","#7a4a3a"]
 };
+let orbitT=0, orbitPrev=0;
+function orbitClock(){
+  const n=performance.now();
+  if(orbitPrev) orbitT+=Math.min(80,n-orbitPrev)*0.001;
+  orbitPrev=n;
+  return orbitT;
+}
+
 function drawPlanet(q,p,site,idx,fr){
   const R=site?12.5:7.0+p.hab*4.5;
   const cc=PLANC[p.type]||["#9aa6bd","#e2ecff"];
