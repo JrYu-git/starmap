@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>星图 · 推演台 v0.9.3</title>
-<!-- v0.9.3 · 2026-12-07 · 基线 archive/network-v0.9.2-2026-12-07.html -->
+<title>星图 · 推演台 v0.9.4</title>
+<!-- v0.9.4 · 2026-12-07 · 基线 archive/network-v0.9.3-2026-12-07.html -->
 <style>
   :root{
     --ink:#e6ecf6;
@@ -223,6 +223,7 @@
   #bt{position:fixed;inset:0;z-index:6;pointer-events:none;display:none;
      flex-direction:column;justify-content:space-between;padding:18px 22px}
   body.battle #bt{display:flex}
+  body.sysview #bt-time,body.sysview #bt-spd,body.sysview #bt-res,body.sysview #bt-scrub{display:none}
   body.closing #bt-foot{opacity:0;transition:opacity .3s}
   body.closing #bt-head{opacity:0;transition:opacity .3s}
   #bt-head{pointer-events:none;opacity:0;transition:opacity .7s ease}
@@ -396,6 +397,7 @@
     <div class="kv" id="i-kv"></div>
     <div class="planets" id="i-pl"></div>
     <div class="insp-evs" id="i-evs"></div>
+    <div class="acts"><button id="act-view">◎ 查看星系内部</button></div>
     <div class="acts">
       <button id="act-seed">在此播撒文明</button>
       <button id="act-war">在此宣战</button>
@@ -2444,7 +2446,15 @@ function setTick(t,force){
 
 /* ---------- 绘制 ---------- */
 let lastT=0;
+let rafSeen=0, looping=false;
+function schedule(){
+  if(looping) return;
+  looping=true;
+  requestAnimationFrame(frame);
+}
 function frame(now){
+  looping=false;
+  rafSeen=now;
   const dt=Math.min(60,now-lastT||16); lastT=now;
   if(toggles.spin&&!drag) cam.yawT+=dt*0.000050;
   cam.yaw+=(cam.yawT-cam.yaw)*0.16;
@@ -2461,8 +2471,9 @@ function frame(now){
         $("bt-play").textContent="▶";
       }
     }
-    draw(now);
-    requestAnimationFrame(frame);
+    try{ draw(now); }
+    catch(err){ if(!frame.err2){ frame.err2=1; $("diag").textContent="BATTLE_ERR "+err.message+" @ "+String(err.stack||"").split("\n")[1]; } }
+    schedule();
     return;
   }
   if(playing){
@@ -2475,7 +2486,7 @@ function frame(now){
   }
   try{ draw(now); }
   catch(err){ if(!frame.err){ frame.err=1; console.error(err); } }
-  requestAnimationFrame(frame);
+  schedule();
 }
 
 function draw(now){
@@ -3290,6 +3301,7 @@ function renderInspector(){
   $("i-evs").innerHTML=evs.length
     ? evs.map(e=>`<div><span style="color:#4d5c72">${yearOf(e.t)}</span> ${e.txt}</div>`).join("")
     : `<div style="color:#4d5c72">没有记录。</div>`;
+  $("act-view").disabled=!!(sim.uni.stars[focusStar]&&sim.uni.stars[focusStar].dead);
   $("act-seed").disabled=!!c;
   $("act-war").disabled=!c;
   const deadStar=!!(sim.uni.stars[focusStar]&&sim.uni.stars[focusStar].dead);
@@ -3315,6 +3327,7 @@ function applyIntervention(iv){
   T=t1; setTick(t1,true);
 }
 
+$("act-view").onclick=()=>{ if(focusStar>=0) openSystemView(focusStar); };
 $("act-seed").onclick=()=>{
   if(focusStar<0) return;
   const used=sim.civs.map(c=>c.arch&&ARCH.indexOf(c.arch)).filter(x=>x>=0);
@@ -3445,6 +3458,28 @@ function openBattle(bs,ap,dp,node,civ,civ2){
   }
   btSetSpeed(parseFloat($("bt-spd").value));
 }
+/* 只看星系：和战争同一套镜头，但没有战斗 */
+function openSystemView(node){
+  const sp=proj(uni.stars[node].x,uni.stars[node].y,uni.stars[node].z);
+  const bg=[]; const brng=mulberry32((node*7919+7)>>>0);
+  for(let i=0;i<240;i++){
+    const u=brng()*2-1, th=brng()*Math.PI*2, r=520+brng()*900;
+    const ss=Math.sqrt(Math.max(0,1-u*u));
+    bg.push([r*ss*Math.cos(th), r*u, r*ss*Math.sin(th), 0.12+brng()*0.5]);
+  }
+  battle={node,sysOnly:true,frame:0,playing:false,bg,civ:-1,civ2:-1,ap:0,dp:0,
+    res:{na:0,nd:0,trace:[{u:[],shots:[],kills:[]}],rounds:0,win:0,atkLoss:0,defLoss:0,verdict:{ratio:0.5,edge:0}},
+    t0:null,skip:false,freezeAt:null,headShown:false,
+    camYaw:bcam.yaw,camPitch:bcam.pitch-0.16,
+    camDist:(70+34*Math.max(0,uni.stars[node].planets.length-1))*2.3,
+    cam0:{fx:cam.fx,fy:cam.fy,fz:cam.fz,dist:cam.dist,yaw:cam.yaw,pitch:cam.pitch}};
+  playing=false; updatePlayBtn();
+  document.body.classList.add("battle","sysview");
+  $("bt-t").textContent=nameOfStar(node);
+  $("bt-sub").textContent="星系内部 · 星历 "+(Y0+T*YPT);
+  schedule();
+}
+
 function requestClose(){
   if(!battle||battle.exiting) return;
   battle.exiting=true;
@@ -3454,6 +3489,7 @@ function requestClose(){
 function closeBattle(){
   battle=null;
   document.body.classList.remove("battle");
+  document.body.classList.remove("sysview");
   document.body.classList.remove("closing");
   $("bt-head").classList.remove("show");
 }
@@ -3733,14 +3769,7 @@ function drawSystemScene(fr,cur,prev,r,now){
     const ang=st.id*1.1+i*1.9+fr*(0.012+0.006*i);
     const q=bproj(Math.cos(ang)*R,0,Math.sin(ang)*R,sx,sy);
     if(q){
-      const contested=(i===st.site);
-      ctx.beginPath();ctx.arc(q.x,q.y,contested?4.6:2.6,0,7);
-      ctx.fillStyle=contested?"rgba(127,220,255,.95)":(p.hab>0.3?"rgba(190,214,240,.7)":"rgba(120,138,160,.55)");
-      ctx.fill();
-      if(contested){
-        ctx.beginPath();ctx.arc(q.x,q.y,8.5,0,7);
-        ctx.strokeStyle="rgba(127,220,255,.5)";ctx.lineWidth=1;ctx.stroke();
-      }
+      drawPlanet(q,p,i===st.site,i,fr);
     }
   }
 
@@ -3865,7 +3894,8 @@ function drawSystemScene(fr,cur,prev,r,now){
   }
   ctx.globalCompositeOperation="source-over";
 
-  // 双方标签
+  // 双方标签（只看星系时不需要）
+  if(battle.sysOnly) return;
   ctx.font="10px ui-monospace,monospace";
   if("letterSpacing" in ctx) ctx.letterSpacing="1.2px";
   const A=battle.civ>=0&&sim.civs[battle.civ]?sim.civs[battle.civ].short:"攻方";
@@ -3954,6 +3984,86 @@ const _fn=(()=>{
   }
   return out;
 })();
+
+/* 行星：带明暗、晨昏线、气态环的球体 */
+const PLANC={
+  "海洋":["#3f7fd0","#8fd0ff"],
+  "岩质":["#8a8578","#d6cbb6"],
+  "荒漠":["#b07a42","#ffd9a0"],
+  "冰封":["#7fa8c8","#e8f6ff"],
+  "熔岩":["#a32f18","#ffb45a"],
+  "气态":["#c9a26a","#ffe4b0"],
+  "焦土":["#3a2a26","#7a4a3a"]
+};
+function drawPlanet(q,p,site,idx,fr){
+  const R=site?12.5:7.0+p.hab*4.5;
+  const cc=PLANC[p.type]||["#9aa6bd","#e2ecff"];
+  // 大气光晕
+  const halo=ctx.createRadialGradient(q.x,q.y,R*0.8,q.x,q.y,R*2.4);
+  halo.addColorStop(0,rgba(cc[1],.16));
+  halo.addColorStop(1,rgba(cc[1],0));
+  ctx.fillStyle=halo;
+  ctx.beginPath();ctx.arc(q.x,q.y,R*2.4,0,7);ctx.fill();
+  // 球体：光源来自恒星（画面中心偏左）
+  const g=ctx.createRadialGradient(q.x-R*0.45,q.y-R*0.45,R*0.15,q.x,q.y,R*1.05);
+  g.addColorStop(0,cc[1]);
+  g.addColorStop(0.55,cc[0]);
+  g.addColorStop(1,"#05070c");
+  ctx.fillStyle=g;
+  ctx.beginPath();ctx.arc(q.x,q.y,R,0,7);ctx.fill();
+  // 晨昏线
+  ctx.save();
+  ctx.beginPath();ctx.arc(q.x,q.y,R,0,7);ctx.clip();
+  ctx.fillStyle="rgba(0,0,0,.55)";
+  ctx.beginPath();ctx.arc(q.x+R*1.35,q.y+R*1.05,R*1.55,0,7);ctx.fill();
+  ctx.restore();
+  // 气态行星的环
+  if(p.type==="气态"){
+    ctx.save();
+    ctx.translate(q.x,q.y); ctx.rotate(-0.38+idx*0.07);
+    ctx.scale(1,0.28);
+    ctx.strokeStyle=rgba(cc[1],.42); ctx.lineWidth=R*0.22;
+    ctx.beginPath();ctx.arc(0,0,R*1.9,0,7);ctx.stroke();
+    ctx.restore();
+  }
+  // 云带 / 地貌纹
+  ctx.save();
+  ctx.beginPath();ctx.arc(q.x,q.y,R,0,7);ctx.clip();
+  ctx.globalAlpha=0.5;
+  if(p.type==="气态"){
+    for(let b=0;b<4;b++){
+      ctx.fillStyle=rgba(cc[1],.16+.05*b);
+      ctx.beginPath();
+      ctx.ellipse(q.x,q.y-R*0.6+b*R*0.42,R*1.1,R*0.13,-0.18,0,7);
+      ctx.fill();
+    }
+  }else if(p.hab>0.55){
+    ctx.fillStyle=rgba(cc[1],.30);
+    for(let b=0;b<3;b++){
+      ctx.beginPath();
+      ctx.ellipse(q.x-R*0.2+b*R*0.35,q.y+R*0.15-b*R*0.3,R*0.42,R*0.16,-0.5+b*0.3,0,7);
+      ctx.fill();
+    }
+  }
+  // 夜面灯光
+  if(p.hab>0.55){
+    ctx.globalAlpha=0.85;
+    ctx.fillStyle="rgba(255,226,160,.55)";
+    for(let b=0;b<9;b++){
+      const a2=Math.PI*0.15+ (b/9)*Math.PI*0.7;
+      const rr=R*(0.35+((b*37)%50)/100);
+      const nx=q.x+R*0.55+Math.cos(a2)*rr*0.5, ny=q.y+Math.sin(a2)*rr;
+      if(Math.hypot(nx-q.x,ny-q.y)<R*0.94) ctx.fillRect(nx,ny,1.4,1.4);
+    }
+  }
+  ctx.restore();
+  ctx.globalAlpha=1;
+  // 主星标记
+  if(site){
+    ctx.strokeStyle="rgba(127,220,255,.55)"; ctx.lineWidth=1;
+    ctx.beginPath();ctx.arc(q.x,q.y,R+4.5,0,7);ctx.stroke();
+  }
+}
 
 function drawHull(px,py,pz,bs,k,str,sp,col,alpha,sx,sy,noFlame){
   const f=bs.f,r=bs.r,u=bs.u;
@@ -4153,6 +4263,14 @@ window.addEventListener("resize",()=>{resize();});
 $("scrub").max=N_TICKS;
 resize();
 build();
+if(Q.get("sys")){
+  setTimeout(()=>{ try{ selectStar(+Q.get("sys")||0); openSystemView(+Q.get("sys")||0);
+    if(Q.get("skip")) battle.skip=true;
+  }catch(e){ $("diag").textContent="SYS_FAIL "+e.message; } },400);
+}
+if(Q.get("probe")){
+  setTimeout(()=>{ try{ selectStar(+Q.get("sys")||0); openSystemView(+Q.get("sys")||0); }catch(e){ $("diag").textContent="SYS_FAIL "+e.message; } },400);
+}
 if(Q.get("probe")){
   setTimeout(()=>{
     $("diag").textContent=JSON.stringify({seed:SEED,ticks:sim.ticks,unified:sim.unified,N:N_TICKS,
