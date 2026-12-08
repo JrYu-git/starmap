@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>星图 · 推演台 v0.9.5-2</title>
-<!-- v0.9.5-2 · 2026-12-08 · 基线 archive/network-v0.9.5-1-2026-12-07.html -->
+<title>星图 · 推演台 v0.9.5-3</title>
+<!-- v0.9.5-3 · 2026-12-08 · 基线 archive/network-v0.9.5-2-2026-12-08.html -->
 <style>
   :root{
     --ink:#e6ecf6;
@@ -3685,6 +3685,7 @@ function drawSystemScene(fr,cur,prev,r,now){
   const tr=battle.res.trace;
   const fi=clamp(battle.frame,0,Math.max(0,tr.length-1));
   const i0=Math.floor(fi), i1=Math.min(i0+1,tr.length-1), al=fi-i0;
+  const i2=Math.min(i0+2,tr.length-1);
   const curS=tr[i0]||cur, nxtS=tr[i1]||curS;
   const U=curS?curS.u.map((u,i)=>{
     const v=(nxtS.u&&nxtS.u[i])||u;
@@ -3885,11 +3886,19 @@ function drawSystemScene(fr,cur,prev,r,now){
         }
         continue;
       }
+      /* 朝向用「这一回合的位移」，再和下回合按 al 混合——不会趋近于零，
+         所以不会出现整片舰队同时被拨到固定朝向的“集体瞬移” */
       const nv=(nxtS.u&&nxtS.u[i])||null;
       let fwd=null;
       if(nv&&nv[4]<3){
-        const dx=nv[0]-u[0], dy=nv[1]-u[1], dz=nv[2]-u[2];
-        if(Math.abs(dx)+Math.abs(dy)+Math.abs(dz)>0.3) fwd=[dx,dy,dz];
+        const c0=curS.u[i], c1=nxtS.u[i];
+        let ax=c1[0]-c0[0], ay=c1[1]-c0[1], az=c1[2]-c0[2];
+        const c2=(tr[i2]&&tr[i2].u[i])||null;
+        if(c2&&c2[4]<3){
+          const bx=c2[0]-c1[0], by=c2[1]-c1[1], bz=c2[2]-c1[2];
+          ax=ax*(1-al)+bx*al; ay=ay*(1-al)+by*al; az=az*(1-al)+bz*al;
+        }
+        if(ax*ax+ay*ay+az*az>1e-6) fwd=[ax,ay,az];
       }
       if(!fwd) fwd=atk?[1,0,0]:[-1,0,0];
       drawShip3D(u[0],u[1],u[2],fwd,atk?"#7fdcff":"#ffb347",u[3]/100,atk,now,i,u[4]===2,sz,sx,sy,fr+al);
@@ -4300,9 +4309,6 @@ if(Q.get("sys")){
   }catch(e){ $("diag").textContent="SYS_FAIL "+e.message; } },400);
 }
 if(Q.get("probe")){
-  setTimeout(()=>{ try{ selectStar(+Q.get("sys")||0); openSystemView(+Q.get("sys")||0); }catch(e){ $("diag").textContent="SYS_FAIL "+e.message; } },400);
-}
-if(Q.get("probe")){
   setTimeout(()=>{
     $("diag").textContent=JSON.stringify({peace:sim.events.filter(e=>e.k==="peace").length,battles:sim.events.filter(e=>e.k==="battle").length,wars:sim.events.filter(e=>e.k==="war").length,seed:SEED,ticks:sim.ticks,unified:sim.unified,N:N_TICKS,
       alive:sim.civs.filter(c=>c.alive).length, unifyEv:sim.events.filter(e=>e.k==="unify").length,
@@ -4352,6 +4358,7 @@ if(Q.get("act")){
     }catch(err){ $("diag").textContent="ACT_FAIL "+err.message; }
   },120);
 }
+
 if(Q.get("bt")){
   const ev=sim.events.find(e=>e.bs&&e.t<=(T||N_TICKS));
   if(ev){ openBattle(ev.bs,ev.ap,ev.dp,ev.star,ev.civ,ev.civ2);
