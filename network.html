@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>星图 · 推演台 v0.9.5-1</title>
-<!-- v0.9.5-1 · 2026-12-07 · 基线 archive/network-v0.9.5-2026-12-07.html -->
+<title>星图 · 推演台 v0.9.5-2</title>
+<!-- v0.9.5-2 · 2026-12-08 · 基线 archive/network-v0.9.5-1-2026-12-07.html -->
 <style>
   :root{
     --ink:#e6ecf6;
@@ -781,8 +781,9 @@ const WS=3.2;          // 战场尺度：越大，舰队之间越远          //
 function resolveBattle(seed,aPow,dPow,wantTrace){
   const rng=mulberry32((seed>>>0)||1);
   const V=verdictOf(aPow,dPow);
-  const na=clamp(2+Math.round(aPow/1.1),3,12);
-  const nd=clamp(2+Math.round(dPow/1.1),3,12);
+  const SM=clamp(+(Q.get("ships")||1),0.3,2);
+  const na=clamp(Math.round((3+aPow/0.8)*SM),4,24);
+  const nd=clamp(Math.round((3+dPow/0.8)*SM),4,24);
   const U=[];
   const mk=(side,i,n,pow)=>{
     const winner=(side===0)===(V.win>0);
@@ -4177,8 +4178,10 @@ function drawHull(px,py,pz,bs,k,str,sp,col,alpha,sx,sy,noFlame){
 /* 一支舰队 = 三组。组内姿态一致、等距排列；组与组之间错开 */
 const FORM_BASE=[
   {n:2, o:[ 0.00, 0.00, 0.00], st:[-1.55, 0.00, 0.00], sz:[1.00, 0.55]},
-  {n:2, o:[ 0.35, 2.10, 0.15], st:[-0.85, 0.85, 0.00], sz:[0.45, 0.45]},
-  {n:3, o:[ 0.35,-2.10,-0.15], st:[-0.70,-0.70, 0.00], sz:[0.34,0.34,0.34]}
+  {n:3, o:[ 0.35, 2.10, 0.15], st:[-0.85, 0.85, 0.00], sz:[0.45,0.45,0.45]},
+  {n:3, o:[ 0.35,-2.10,-0.15], st:[-0.70,-0.70, 0.00], sz:[0.34,0.34,0.34]},
+  {n:3, o:[-1.90, 0.70, 0.30], st:[-0.62, 0.10, 0.12], sz:[0.30,0.30,0.30]},
+  {n:1, o:[-2.10,-0.60,-0.30], st:[ 0.00, 0.00, 0.00], sz:[0.26]}
 ];
 function lerpForm(A,B,t){
   return A.map((g,k)=>({n:g.n, sz:g.sz,
