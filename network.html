@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>星图 · 推演台 v0.9.6-2</title>
-<!-- v0.9.6-2 · 2026-12-09 · 基线 archive/network-v0.9.6-1-2026-12-09.html -->
+<title>星图 · 推演台 v0.9.7</title>
+<!-- v0.9.7 · 2026-12-09 · 基线 archive/network-v0.9.6-2-2026-12-09.html -->
 <style>
   :root{
     --ink:#e6ecf6;
@@ -701,6 +701,31 @@ function buildGraph(seed){
 /* ══════════════════════════════════════════════════════════════════
    2. 文明原型
    ══════════════════════════════════════════════════════════════════ */
+/* 政体：谁掌权。coup = 政变难度（越高越容易换） */
+const GOV=[
+  {suf:"议会",coup:0.90},
+  {suf:"氏族",coup:0.45},
+  {suf:"教团",coup:0.18},
+  {suf:"商团",coup:0.55},
+  {suf:"军团",coup:1.15},
+  {suf:"公社",coup:0.30}
+];
+/* 信念：追求什么。war=开战倾向，unrest=占领后的动荡，peace=停战耐心 */
+const CREED=[
+  {key:"秩序",war:0.85,unrest:0.72,patient:1.0},
+  {key:"荣誉",war:1.18,unrest:1.00,patient:1.8},
+  {key:"信仰",war:1.10,unrest:1.26,patient:1.1},
+  {key:"商业",war:0.78,unrest:1.04,patient:0.8},
+  {key:"生存",war:0.70,unrest:0.90,patient:0.7},
+  {key:"集体",war:1.00,unrest:0.84,patient:1.2}
+];
+/* 名字里已经有政治词就先剥掉，免得出现「霜原氏族商团」 */
+const POLW=/(氏族|议会|教团|商团|军团|公社|共和国|联合体|联邦|共同体|公会)$/;
+const stripPol=s=>{ const t=String(s||"").replace(POLW,""); return t||String(s||""); };
+const civTitle=c=>stripPol(c.base)+GOV[c.gov].suf;
+/* 八个原型各自落在哪个组合上 */
+const IDEO=[[0,0],[1,1],[3,3],[5,5],[2,0],[4,4],[2,2],[4,5]];
+
 const ARCH=[
  {name:"索拉里安议会",short:"索拉里安",color:"#66d9ff",exp:.55,aggr:.22,tech:1.00,
   alts:[["日冕议席","日冕"],["环日同盟","环日"]],
@@ -1011,10 +1036,12 @@ function simulate(seed,nCivs,interventions){
   homes.forEach((si,i)=>{
     const a=ARCH[archIdx[i]];
     const nmSel=(a.alts&&rng()<0.62)?a.alts[Math.floor(rng()*a.alts.length)]:[a.name,a.short];
-    civs.push({id:i,name:nmSel[0],short:nmSel[1],color:a.color,arch:a,
+    civs.push({id:i,name:nmSel[0],short:nmSel[1],base:stripPol(nmSel[1]),
+      gov:IDEO[archIdx[i]][0],creed:IDEO[archIdx[i]][1],color:a.color,arch:a,
       tech:1+rng()*0.3,exp:a.exp*(0.85+rng()*0.3),aggr:a.aggr*(0.85+rng()*0.3),
       list:[si],capital:si,hq:si,n:1,pop:1,alive:true,wars:0,wary:0,peak:1,founded:0,deadAt:-1,
       fleets:[{at:si,mov:null,str:1.3}]});
+    civs[i].short=civTitle(civs[i]);
     owner[si]=i; pop[si]=1; age[si]=0;
     for(let j=0;j<stars[si].planets.length;j++) hold[si*8+j]=i;
   });
@@ -1042,7 +1069,7 @@ function simulate(seed,nCivs,interventions){
     return "无名者";
   };
 
-  const rel=[],met=[],atWar=[],warStart=[],warFlip=[],warStreak=[],warBreakBy=[],warBreakT=[];
+  const rel=[],met=[],atWar=[],warStart=[],warFlip=[],warStreak=[],warBreakBy=[],warBreakT=[],civilPair=[];
   const pendingMyth=[];
   let ascended=-1, ascendT=-1; // 有文明跨过那道线了吗
   let eligibleYears=0;         // 有多少「文明年」满足跃迁条件
@@ -1059,6 +1086,7 @@ function simulate(seed,nCivs,interventions){
     warStreak.push(new Array(MAXCIV).fill(null));
     warBreakBy.push(new Int16Array(MAXCIV).fill(-1));
     warBreakT.push(new Int16Array(MAXCIV).fill(-1));
+    civilPair.push(new Uint8Array(MAXCIV));
   }
 
   const events=[];
@@ -1160,12 +1188,17 @@ function simulate(seed,nCivs,interventions){
     if(civs.length>=MAXCIV) return -1;
     const id=civs.length, nm=genCivName(at);
     const base=parent||{tech:2,exp:0.5,aggr:0.4,arch:ARCH[0]};
-    civs.push({id,name:nm,short:nm,color:pickColor(),arch:base.arch,
+    const pg=(parent&&parent.gov!=null)?parent.gov:0;
+    const pc=(parent&&parent.creed!=null)?parent.creed:0;
+    const ngov=kind==="rebel"?((pg+3)%6):pg;
+    const ncreed=kind==="rebel"?((pc+1+Math.floor(rng()*2))%6):pc;
+    civs.push({id,name:nm,short:nm,base:stripPol(nm),gov:ngov,creed:ncreed,color:pickColor(),arch:base.arch,
       tech:Math.max(1,base.tech*(0.72+rng()*0.18)),
       exp:clamp(base.exp*(0.75+rng()*0.55),0.2,1),
       aggr:clamp(base.aggr*0.7+0.28+rng()*0.3,0,1),
       list:[at],capital:at,hq:at,n:1,pop:pop[at],alive:true,wars:0,wary:0,peak:1,
       founded:t,deadAt:-1,fleets:[{at,mov:null,str:kind==="rebel"?1.15:1.0}]});
+    civs[id].short=civTitle(civs[id]);
     owner[at]=id;
     for(let j=0;j<stars[at].planets.length;j++) hold[at*8+j]=id;
     return id;
@@ -1271,11 +1304,13 @@ function simulate(seed,nCivs,interventions){
         const a=ARCH[iv.arch%ARCH.length];
         const id=civs.length;
         if(id<MAXCIV){
-          civs.push({id,name:a.name,short:a.short,color:a.color,arch:a,
+          civs.push({id,name:a.name,short:a.short,base:stripPol(a.short),
+            gov:Math.floor(rng()*6),creed:Math.floor(rng()*6),color:a.color,arch:a,
             tech:Math.max(1.2,civs.reduce((m,c)=>Math.max(m,c.tech),0)*0.55),
             exp:a.exp,aggr:a.aggr,list:[iv.star],capital:iv.star,hq:iv.star,n:1,pop:0.6,
             alive:true,wars:0,wary:0,peak:1,founded:t,deadAt:-1,
             fleets:[{at:iv.star,mov:null,str:1.2}]});
+          civs[id].short=civTitle(civs[id]);
           owner[iv.star]=id; pop[iv.star]=0.6; age[iv.star]=0;
           for(let j=0;j<stars[iv.star].planets.length;j++) hold[iv.star*8+j]=id;
           ivTick=t;
@@ -1668,7 +1703,7 @@ function simulate(seed,nCivs,interventions){
       }else if(rng()<0.055){
         rel[a][b]=clamp(rel[a][b]-0.004,0,1);
         const ag=(civs[a].aggr+civs[b].aggr)/2;
-        if(rel[a][b]<0.34&&!atWar[a][b]&&rng()<0.011+0.045*ag)
+        if(rel[a][b]<0.34&&!atWar[a][b]&&rng()<(0.011+0.045*ag)*CREED[civs[a].creed].war)
           declareWar(a,b,t,ev,rel,atWar,warStart,civs,rng);
       }
     }
@@ -1688,7 +1723,9 @@ function simulate(seed,nCivs,interventions){
       const idle=t-last;                       // 前线静止了多少年
       const tired=t-warStart[a][b];            // 打了多少年
       // 静止 15 年以上才可能谈；打得越久越容易厌战；超过 120 年强制停
-      if((idle>=15&&rng()<0.012+idle*0.0011)||tired>130){
+      const patience=CREED[A.creed].patient;
+      if(civilPair[a][b]) continue;      // 内战打到一方死
+      if((idle>=15*patience&&rng()<0.012+idle*0.0011)||tired>130){
         atWar[a][b]=0; warStart[a][b]=-1; warFlip[a][b]=-1;
         warStreak[a][b]=null; warBreakBy[a][b]=-1; warBreakT[a][b]=-1;
         rel[a][b]=clamp(rel[a][b]+0.25,0,0.9);
@@ -1750,7 +1787,7 @@ function simulate(seed,nCivs,interventions){
             const wasCap=(def.capital===f.at);
             pop[f.at]*=0.45; age[f.at]=0;
             prevOwner[f.at]=def.id;
-            unrest[f.at]=clamp(0.50+rng()*0.38+(def.tech>c.tech?0.10:0),0,1);
+            unrest[f.at]=clamp((0.50+rng()*0.38+(def.tech>c.tech?0.10:0))*CREED[c.creed].unrest,0,1);
             def.list=def.list.filter(x=>x!==f.at);
             c.list.push(f.at); c.n=c.list.length; def.n=def.list.length;
             const loss=Math.round(pop[f.at]*80+6);
@@ -1915,6 +1952,56 @@ function simulate(seed,nCivs,interventions){
       }
       c.wars=wc;
       c.wary=Math.max(0,c.wary+(wc>0?1:-0.5));
+    }
+
+    /* ── 政体：很少变；跨两级就是内战 ── */
+    if(t%5===0){
+      for(const c of civs){
+        if(!c.alive||c.n<3) continue;
+        const base=0.0024*GOV[c.gov].coup*(c.wars>0?1.7:1);
+        if(rng()>base) continue;
+        const oldShort=c.short;
+        const revolt=rng()<0.45;
+        const next=revolt?(c.gov+3)%6:(c.gov+1+Math.floor(rng()*2))%6;
+        const d=Math.min(Math.abs(next-c.gov),6-Math.abs(next-c.gov));
+        if(d>=2&&c.n>=5){
+          /* 内战：远的先反 */
+          const hs=c.hops||supplyOf(c);
+          const pool=c.list.filter(x=>x!==c.capital)
+            .sort((x,y)=>((hs[y]|0)-(hs[x]|0))||(x-y));
+          if(pool.length>=3){
+            const take=pool.slice(0,Math.max(2,Math.floor(pool.length*0.5)));
+            const lid=spawnCiv(take[0],c,"rebel",t);
+            if(lid>=0){
+              const R=civs[lid];
+              R.gov=next; R.creed=c.creed; R.short=civTitle(R); R.name=R.short;
+              for(const si of take){
+                owner[si]=lid;
+                for(let j=0;j<stars[si].planets.length;j++) hold[si*8+j]=lid;
+                const k2=c.list.indexOf(si); if(k2>=0) c.list.splice(k2,1);
+              }
+              R.list=take.slice(); R.n=take.length;
+              c.list=c.list.slice(); c.n=c.list.length;
+              const x2=Math.min(c.id,lid), y2=Math.max(c.id,lid);
+              atWar[x2][y2]=1; warStart[x2][y2]=t; rel[x2][y2]=0.02;
+              civilPair[x2][y2]=1;
+              ev("civil",t,{civ:c.id,civ2:lid,star:c.capital,
+                txt:`<b>${oldShort}</b> 的内战爆发了。<b>${R.short}</b> 拿下 ${take.length} 处据点，宣布自己是唯一合法政府。`});
+              continue;
+            }
+          }
+          c.gov=next; c.short=civTitle(c); c.name=c.short;
+          for(const si of c.list) unrest[si]=clamp(unrest[si]+0.25,0,1);
+          ev("coup",t,{civ:c.id,star:c.capital,
+            txt:`<b>${oldShort}</b> 的政府在夜里被换掉了。新国名：<b>${c.short}</b>。没有内战，只是没人再提旧宪法。`});
+          continue;
+        }
+        if(d>=1){
+          c.gov=next; c.short=civTitle(c); c.name=c.short;
+          ev("reform",t,{civ:c.id,star:c.capital,
+            txt:`<b>${oldShort}</b> 换了政体。新的国名是 <b>${c.short}</b>，没有开一枪。`});
+        }
+      }
     }
 
     /* ── 熵：长期战争会拖垮一个文明，版图会退回黑暗时代 ── */
@@ -3430,7 +3517,7 @@ function renderChronicle(){
     }
     const ev=e.items?e.items[0]:e;
     const rk=rankOf(ev);
-    const cls={war:"war",battle:"war",contact:"contact",die:"die",era:"era",dissolve:"die",collapse:"war",break:"war",join:"contact",cut:"contact"}[ev.k]||"";
+    const cls={war:"war",battle:"war",contact:"contact",die:"die",era:"era",dissolve:"die",collapse:"war",break:"war",join:"contact",cut:"contact",civil:"war",reform:"era",coup:"war"}[ev.k]||"";
     const big=rk===1?"major":"";
     const iv=ev.iv?"iv":"";
     const sub=(rk===1)?detailOf(ev):"";
