@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>星图 · 推演台 v0.9.9</title>
-<!-- v0.9.9 · 2026-12-09 · 基线 archive/network-v0.9.8-1-2026-12-09.html -->
+<title>星图 · 推演台 v0.9.10</title>
+<!-- v0.9.10 · 2026-12-09 · 基线 archive/network-v0.9.9-2026-12-09.html -->
 <style>
   :root{
     --ink:#e6ecf6;
@@ -1025,7 +1025,7 @@ function simulate(seed,nCivs,interventions){
   const prevOwner=new Int16Array(N).fill(-1);    // 被谁夺走的
   const pop=new Float32Array(N), age=new Int16Array(N), cutT=new Int16Array(N), cutAnn=new Int8Array(N);
   const depot=new Uint8Array(N);        // 补给节点：中继补给，断一节塌一片
-  for(let i=0;i<N;i++) if(stars[i].kind==="hub") depot[i]=1;   // 中枢天生就是节点
+  for(let i=0;i<N;i++) if(stars[i].kind==="hub") depot[i]=3;   // 中枢天生是三级枢纽
   let lineSeq=0;                       // 血缘编号：同一个槽位换人，曲线不接上
   const civs=[];
 
@@ -1147,9 +1147,11 @@ function simulate(seed,nCivs,interventions){
     const q=[c.capital]; hops[c.capital]=0;
     for(let k=0;k<q.length;k++){
       const u=q[k];
+      const R=Math.max(2,c.range||6);
+      const span=depot[u]?(R*1.2+(depot[u]-1)*0.8):R*1.2;   // 节点等级越高，接力越远
       const base=depot[u]?0:hops[u];
       for(const e of adj[u]){
-        if(owner[e.v]===c.id&&hops[e.v]<0){hops[e.v]=base+1;q.push(e.v);}
+        if(owner[e.v]===c.id&&hops[e.v]<0&&base+1<=span){hops[e.v]=base+1;q.push(e.v);}
       }
     }
     return hops;
@@ -1686,22 +1688,39 @@ function simulate(seed,nCivs,interventions){
       /* ── 补给节点：版图越大越需要中继站 ── */
       c.depots=0;
       for(const si of c.list) if(depot[si]) c.depots++;
-      if(t%3===0&&c.n>=4){
+      if(t%3===0&&c.n>=4&&t-(c.depotCd||0)>400){
         const want=1+Math.floor(c.n/7);
-        if(c.depots<want){
+        let acted=false;
+        /* 先升级已有的节点，再铺新的 */
+        if(c.depots>0&&c.n>=26&&rng()<0.55){
+          let up=-1,uh=-1;
+          for(const si of c.list){
+            const lv=depot[si]; if(!lv||lv>=3) continue;
+            if(lv===2&&c.n<80) continue;
+            const h=hops[si]|0; if(h>uh){uh=h;up=si;}
+          }
+          if(up>=0){
+            depot[up]++;
+            pop[up]*=0.9; acted=true;
+            ev("depot",t,{civ:c.id,star:up,
+              txt:`<b>${c.short}</b> 把 ${nameOf(up)} 升成了 ${["","小站","中转港","枢纽"][depot[up]]}。`});
+          }
+        }
+        if(!acted&&c.depots<want){
           let best=-1,bd=-1;
           for(const si of c.list){
             if(depot[si]||si===c.capital) continue;
             const h=hops[si]; if(h<0) continue;
             if(h>bd&&pop[si]>1.1){ bd=h; best=si; }
           }
-          if(best>=0&&rng()<0.06){
+          if(best>=0){
             depot[best]=1;
-            pop[best]*=0.88;
+            pop[best]*=0.88; acted=true;
             ev("depot",t,{civ:c.id,star:best,
-              txt:`<b>${c.short}</b> 在 ${nameOf(best)} 建了补给节点。往后的航线从这里重新起算。`});
+              txt:`<b>${c.short}</b> 在 ${nameOf(best)} 建了一座补给小站。往后的航线从这里重新起算。`});
           }
         }
+        if(acted) c.depotCd=t;
       }
 
       /* 扩张：只沿着边往外走 */
@@ -1851,8 +1870,11 @@ function simulate(seed,nCivs,interventions){
             const loss=Math.round(pop[f.at]*80+6);
             const txt=pickL(TXL.battle(c.short,def.short,nameOf(f.at),siteOf(f.at),loss),t,f.at);
             ev("battle",t,{civ:c.id,civ2:def.id,star:f.at,txt,bs:bseed,ap:f.str,dp:garrison});
-            if(depot[f.at]) ev("depot_lost",t,{civ:def.id,civ2:c.id,star:f.at,
+            if(depot[f.at]){
+              depot[f.at]=Math.max(1,depot[f.at]-1);   // 设施被打坏一级
+              ev("depot_lost",t,{civ:def.id,civ2:c.id,star:f.at,
               txt:`<b>${c.short}</b> 拿下了 ${nameOf(f.at)} 的补给节点。<b>${def.short}</b> 的航线从这里断开——后面的据点撑不了几年。`});
+            }
             if(wasCap&&def.list.length){
               def.capital=def.list.slice().sort((x,y)=>pop[y]-pop[x])[0];
               def.hq=def.capital;
@@ -3009,13 +3031,18 @@ function drawLanes(){
 
 const _order=[];
 /* 补给节点：一个小小的菱形，用所属势力的颜色 */
-function drawDepotMark(x,y,r,a,oc){
+function drawDepotMark(x,y,r,a,oc,lv){
   const col=(oc!==255&&sim.civs[oc])?sim.civs[oc].color:"#8fa3b8";
   ctx.globalAlpha=a*0.9;
-  ctx.strokeStyle=col; ctx.lineWidth=1.1;
+  ctx.strokeStyle=col; ctx.lineWidth=lv>=3?1.4:1;
   ctx.beginPath();
   ctx.moveTo(x,y-r); ctx.lineTo(x+r,y); ctx.lineTo(x,y+r); ctx.lineTo(x-r,y);
   ctx.closePath(); ctx.stroke();
+  if(lv>=2){                       // 二级以上中心加一点实心
+    ctx.globalAlpha=a*0.75;
+    ctx.fillStyle=col;
+    ctx.beginPath(); ctx.arc(x,y,lv>=3?1.9:1.2,0,7); ctx.fill();
+  }
 }
 
 function drawStars(now){
@@ -3066,9 +3093,9 @@ function drawStars(now){
       const cr=Math.max(0.5,st.coreR*0.52*(0.5+0.5*kz));
       ctx.globalAlpha=a*0.95;
       ctx.drawImage(SPR.core,o.x-cr,o.y-cr,cr*2,cr*2);
-      if(sim.depots&&sim.depots[o.i]) drawDepotMark(o.x,o.y,5.2,a,own[o.i]);
+      if(sim.depots&&sim.depots[o.i]) drawDepotMark(o.x,o.y,4.2+sim.depots[o.i]*1.3,a,own[o.i],sim.depots[o.i]);
     }else{
-      if(sim.depots&&sim.depots[o.i]) drawDepotMark(o.x,o.y,3.6,a,own[o.i]);
+      if(sim.depots&&sim.depots[o.i]) drawDepotMark(o.x,o.y,3.0+sim.depots[o.i]*0.9,a,own[o.i],sim.depots[o.i]);
       const oi=own[o.i];
       const owned=oi!==255;
       const rr=clamp(1.9*(o.s/13.4),1.3,4.2);
