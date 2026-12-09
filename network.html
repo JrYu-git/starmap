@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>星图 · 推演台 v0.9.5-4</title>
-<!-- v0.9.5-4 · 2026-12-09 · 基线 archive/network-v0.9.5-3-2026-12-08.html -->
+<title>星图 · 推演台 v0.9.5-5</title>
+<!-- v0.9.5-5 · 2026-12-09 · 基线 archive/network-v0.9.5-4-2026-12-09.html -->
 <style>
   :root{
     --ink:#e6ecf6;
@@ -3689,7 +3689,20 @@ function drawSystemScene(fr,cur,prev,r,now){
   const curS=tr[i0]||cur, nxtS=tr[i1]||curS;
   const U=curS?curS.u.map((u,i)=>{
     const v=(nxtS.u&&nxtS.u[i])||u;
-    return [u[0]+(v[0]-u[0])*al, u[1]+(v[1]-u[1])*al, u[2]+(v[2]-u[2])*al, u[3], u[4]];
+    /* 采样点之间用 Catmull-Rom 走曲线，别走折线：
+       一回合能走 60 多个单位，折线插值会在每个采样点“拐”一下 */
+    const pm=(i0>0&&tr[i0-1].u[i])?tr[i0-1].u[i]:null;
+    const pp=(tr[i2]&&tr[i2].u[i])?tr[i2].u[i]:null;
+    if(!pm||!pp||u[4]>=3||v[4]>=3||pm[4]>=3||pp[4]>=3)
+      return [u[0]+(v[0]-u[0])*al, u[1]+(v[1]-u[1])*al, u[2]+(v[2]-u[2])*al, u[3], u[4]];
+    const t=al, t2=t*t, t3=t2*t;
+    const cr=(a0,b0,c0,d0)=>{
+      const y=0.5*((2*b0)+(-a0+c0)*t+(2*a0-5*b0+4*c0-d0)*t2+(-a0+3*b0-3*c0+d0)*t3);
+      // 夹在四个控制点的包围盒里：急转弯时不会甩出圈来
+      const lo=Math.min(a0,b0,c0,d0), hi=Math.max(a0,b0,c0,d0);
+      return y<lo?lo:(y>hi?hi:y);
+    };
+    return [cr(pm[0],u[0],v[0],pp[0]), cr(pm[1],u[1],v[1],pp[1]), cr(pm[2],u[2],v[2],pp[2]), u[3], u[4]];
   }):null;
 
   // 背景星（真三维，转视角会有视差）
@@ -3912,7 +3925,7 @@ function drawSystemScene(fr,cur,prev,r,now){
         if(ax*ax+ay*ay+az*az>1e-6) fwd=[ax,ay,az];
       }
       if(!fwd) fwd=atk?[1,0,0]:[-1,0,0];
-      drawShip3D(u[0],u[1],u[2],fwd,atk?"#7fdcff":"#ffb347",u[3]/100,atk,now,i,u[4]===2,sz,sx,sy,fr+al);
+      drawShip3D(u[0],u[1],u[2],fwd,atk?"#7fdcff":"#ffb347",u[3]/100,atk,now,i,u[4]===2,sz,sx,sy,fr);
     }
   }
 
