@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>星图 · 推演台 v0.9.5-3</title>
-<!-- v0.9.5-3 · 2026-12-08 · 基线 archive/network-v0.9.5-2-2026-12-08.html -->
+<title>星图 · 推演台 v0.9.5-4</title>
+<!-- v0.9.5-4 · 2026-12-09 · 基线 archive/network-v0.9.5-3-2026-12-08.html -->
 <style>
   :root{
     --ink:#e6ecf6;
@@ -2485,7 +2485,7 @@ function frame(now){
       }
     }
     try{ draw(now); }
-    catch(err){ if(!frame.err2){ frame.err2=1; $("diag").textContent="BATTLE_ERR "+err.message+" @ "+String(err.stack||"").split("\n")[1]; } }
+    catch(err){ if(!frame.err2){ frame.err2=1; if(typeof window!=="undefined") window.__ERR=err.message+" @ "+String(err.stack||"").split("\n")[1]; } }
     schedule();
     return;
   }
@@ -3821,18 +3821,29 @@ function drawSystemScene(fr,cur,prev,r,now){
     for(let i=0;i<U.length;i++){
       const u0=curS.u[i]; if(!u0||u0[4]>=3) continue;
       const atk=i<r.na;
-      // 定长：按世界距离截断，速度快慢拖尾一样长
-      const pts=[]; let accW=0;
+      /* 世界里截断：镜头远近、角度都不影响拖尾的实际长度 */
+      const wp=[]; let accW=0;
+      const MAXW=150;   // 世界单位：约两三回合的航迹
       for(let k=i0;k>=Math.max(0,i0-44);k--){
         const uu=tr[k].u[i];
-        const q=bproj(uu[0],uu[1],uu[2],sx,sy);
-        if(!q) break;
-        if(pts.length){
-          accW+=Math.hypot(q.x-pts[0].x, q.y-pts[0].y);
-          if(accW>320) break;
+        if(!uu) break;
+        if(wp.length){
+          const q0=wp[0];
+          accW+=Math.hypot(uu[0]-q0[0],uu[1]-q0[1],uu[2]-q0[2]);
+          if(accW>MAXW) break;
         }
-        pts.unshift(q);
+        wp.unshift(uu);
       }
+      /* 头补在船现在的位置上——不然低倍速下头会落在上一回合 */
+      wp.push([U[i][0],U[i][1],U[i][2]]);
+      const pts=[];
+      let broke=false;
+      for(const w0 of wp){
+        const q=bproj(w0[0],w0[1],w0[2],sx,sy);
+        if(!q){ broke=true; break; }
+        pts.push(q);
+      }
+      if(broke&&pts.length<3) continue;
       if(pts.length<3) continue;
       const col=atk?"127,220,255":"255,179,71";
       const head=pts[pts.length-1], tail=pts[0];
