@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>星图 · 推演台 v0.9.8-1</title>
-<!-- v0.9.8-1 · 2026-12-09 · 基线 archive/network-v0.9.8-2026-12-09.html -->
+<title>星图 · 推演台 v0.9.9</title>
+<!-- v0.9.9 · 2026-12-09 · 基线 archive/network-v0.9.8-1-2026-12-09.html -->
 <style>
   :root{
     --ink:#e6ecf6;
@@ -789,7 +789,7 @@ const yearOf=t=>Y0+t*YPT;
 /* 先判定，再演出：胜负和战损在这里就定死了 */
 function verdictOf(aPow,dPow){
   /* 投到"舰数"空间再比：舰队是集中起来的力量，守军摊在整颗行星上 */
-  const AB=1.2, TH=0.48;                  // 攻方略占便宜：主动权和集中兵力
+  const AB=1.22, TH=0.48;                 // 攻方略占便宜：主动权和集中兵力
   const A=(2+Math.max(0,aPow)/1.6)*AB, D=2+Math.max(0,dPow)/1.6;
   const ratio=A/(A+D);                    // 攻方份额
   const win=ratio>TH?1:-1;
@@ -1024,6 +1024,8 @@ function simulate(seed,nCivs,interventions){
   const unrest=new Float32Array(N);              // 占领区的不满
   const prevOwner=new Int16Array(N).fill(-1);    // 被谁夺走的
   const pop=new Float32Array(N), age=new Int16Array(N), cutT=new Int16Array(N), cutAnn=new Int8Array(N);
+  const depot=new Uint8Array(N);        // 补给节点：中继补给，断一节塌一片
+  for(let i=0;i<N;i++) if(stars[i].kind==="hub") depot[i]=1;   // 中枢天生就是节点
   let lineSeq=0;                       // 血缘编号：同一个槽位换人，曲线不接上
   const civs=[];
 
@@ -1139,13 +1141,15 @@ function simulate(seed,nCivs,interventions){
 
 
   function supplyOf(c){
+    /* 从首都 BFS；遇到补给节点就把里程清零，重新起算 */
     const hops=new Int16Array(N).fill(-1);
     if(owner[c.capital]!==c.id) return hops;
     const q=[c.capital]; hops[c.capital]=0;
     for(let k=0;k<q.length;k++){
       const u=q[k];
+      const base=depot[u]?0:hops[u];
       for(const e of adj[u]){
-        if(owner[e.v]===c.id&&hops[e.v]<0){hops[e.v]=hops[u]+1;q.push(e.v);}
+        if(owner[e.v]===c.id&&hops[e.v]<0){hops[e.v]=base+1;q.push(e.v);}
       }
     }
     return hops;
@@ -1679,6 +1683,27 @@ function simulate(seed,nCivs,interventions){
         }
       }
 
+      /* ── 补给节点：版图越大越需要中继站 ── */
+      c.depots=0;
+      for(const si of c.list) if(depot[si]) c.depots++;
+      if(t%3===0&&c.n>=4){
+        const want=1+Math.floor(c.n/7);
+        if(c.depots<want){
+          let best=-1,bd=-1;
+          for(const si of c.list){
+            if(depot[si]||si===c.capital) continue;
+            const h=hops[si]; if(h<0) continue;
+            if(h>bd&&pop[si]>1.1){ bd=h; best=si; }
+          }
+          if(best>=0&&rng()<0.06){
+            depot[best]=1;
+            pop[best]*=0.88;
+            ev("depot",t,{civ:c.id,star:best,
+              txt:`<b>${c.short}</b> 在 ${nameOf(best)} 建了补给节点。往后的航线从这里重新起算。`});
+          }
+        }
+      }
+
       /* 扩张：只沿着边往外走 */
       const pExp=(0.045+0.0035*Math.min(c.n,14))*c.exp;
       if(rng()<pExp){
@@ -1826,6 +1851,8 @@ function simulate(seed,nCivs,interventions){
             const loss=Math.round(pop[f.at]*80+6);
             const txt=pickL(TXL.battle(c.short,def.short,nameOf(f.at),siteOf(f.at),loss),t,f.at);
             ev("battle",t,{civ:c.id,civ2:def.id,star:f.at,txt,bs:bseed,ap:f.str,dp:garrison});
+            if(depot[f.at]) ev("depot_lost",t,{civ:def.id,civ2:c.id,star:f.at,
+              txt:`<b>${c.short}</b> 拿下了 ${nameOf(f.at)} 的补给节点。<b>${def.short}</b> 的航线从这里断开——后面的据点撑不了几年。`});
             if(wasCap&&def.list.length){
               def.capital=def.list.slice().sort((x,y)=>pop[y]-pop[x])[0];
               def.hq=def.capital;
@@ -2088,7 +2115,7 @@ function simulate(seed,nCivs,interventions){
   }
 
   const final=civs.map(c=>({...c}));
-  return {uni:g,civs:final,histOwner,histMeta,histPop,histWars,histFleets,histHold,events,seed,N:nCivs,archIdx,wasOwnedFinal:Array.from(wasOwned),ticks:endT,unified:endT<TICK_LIMIT||uniStreak>=6,ascended,ascendT,eligibleYears};
+  return {uni:g,civs:final,depots:depot,histOwner,histMeta,histPop,histWars,histFleets,histHold,events,seed,N:nCivs,archIdx,wasOwnedFinal:Array.from(wasOwned),ticks:endT,unified:endT<TICK_LIMIT||uniStreak>=6,ascended,ascendT,eligibleYears};
 }
 
   /* 编年史文本库。原则：具体名词、数字、来源；不解释意义；长短不齐 */
@@ -2981,6 +3008,16 @@ function drawLanes(){
 }
 
 const _order=[];
+/* 补给节点：一个小小的菱形，用所属势力的颜色 */
+function drawDepotMark(x,y,r,a,oc){
+  const col=(oc!==255&&sim.civs[oc])?sim.civs[oc].color:"#8fa3b8";
+  ctx.globalAlpha=a*0.9;
+  ctx.strokeStyle=col; ctx.lineWidth=1.1;
+  ctx.beginPath();
+  ctx.moveTo(x,y-r); ctx.lineTo(x+r,y); ctx.lineTo(x,y+r); ctx.lineTo(x-r,y);
+  ctx.closePath(); ctx.stroke();
+}
+
 function drawStars(now){
   const own=sim.histOwner[HI(T)];
   _order.length=0;
@@ -3029,7 +3066,9 @@ function drawStars(now){
       const cr=Math.max(0.5,st.coreR*0.52*(0.5+0.5*kz));
       ctx.globalAlpha=a*0.95;
       ctx.drawImage(SPR.core,o.x-cr,o.y-cr,cr*2,cr*2);
+      if(sim.depots&&sim.depots[o.i]) drawDepotMark(o.x,o.y,5.2,a,own[o.i]);
     }else{
+      if(sim.depots&&sim.depots[o.i]) drawDepotMark(o.x,o.y,3.6,a,own[o.i]);
       const oi=own[o.i];
       const owned=oi!==255;
       const rr=clamp(1.9*(o.s/13.4),1.3,4.2);
@@ -3551,7 +3590,7 @@ function renderChronicle(){
     }
     const ev=e.items?e.items[0]:e;
     const rk=rankOf(ev);
-    const cls={war:"war",battle:"war",contact:"contact",die:"die",era:"era",dissolve:"die",collapse:"war",break:"war",join:"contact",cut:"contact",civil:"war",reform:"era",coup:"war"}[ev.k]||"";
+    const cls={war:"war",battle:"war",contact:"contact",die:"die",era:"era",dissolve:"die",collapse:"war",break:"war",join:"contact",cut:"contact",civil:"war",reform:"era",coup:"war",depot:"era",depot_lost:"war"}[ev.k]||"";
     const big=rk===1?"major":"";
     const iv=ev.iv?"iv":"";
     const sub=(rk===1)?detailOf(ev):"";
@@ -4646,7 +4685,7 @@ if(Q.get("sys")){
 }
 if(Q.get("probe")){
   setTimeout(()=>{
-    $("diag").textContent=JSON.stringify({top:Math.max(...sim.civs.filter(c=>c.alive).map(c=>c.n),0),nodes:sim.civs.reduce((a,c)=>a+(c.alive?c.n:0),0),peace:sim.events.filter(e=>e.k==="peace").length,battles:sim.events.filter(e=>e.k==="battle").length,wars:sim.events.filter(e=>e.k==="war").length,seed:SEED,ticks:sim.ticks,unified:sim.unified,N:N_TICKS,
+    $("diag").textContent=JSON.stringify({depots:sim.events.filter(e=>e.k==="depot").length,depotLost:sim.events.filter(e=>e.k==="depot_lost").length,top:Math.max(...sim.civs.filter(c=>c.alive).map(c=>c.n),0),nodes:sim.civs.reduce((a,c)=>a+(c.alive?c.n:0),0),peace:sim.events.filter(e=>e.k==="peace").length,battles:sim.events.filter(e=>e.k==="battle").length,wars:sim.events.filter(e=>e.k==="war").length,seed:SEED,ticks:sim.ticks,unified:sim.unified,N:N_TICKS,
       alive:sim.civs.filter(c=>c.alive).length, unifyEv:sim.events.filter(e=>e.k==="unify").length,
       lastT:sim.events.length?sim.events[sim.events.length-1].t:0});
   },300);
