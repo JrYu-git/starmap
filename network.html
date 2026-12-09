@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>星图 · 推演台 v0.9.10-1</title>
-<!-- v0.9.10-1 · 2026-12-09 · 基线 archive/network-v0.9.10-2026-12-09.html -->
+<title>星图 · 推演台 v0.9.10-2</title>
+<!-- v0.9.10-2 · 2026-12-09 · 基线 archive/network-v0.9.10-1-2026-12-09.html -->
 <style>
   :root{
     --ink:#e6ecf6;
@@ -3525,6 +3525,7 @@ function drawPowerChart(){
   }
 }
 
+let uiHeavyAt=0;
 function syncUI(){
   const yr=yearOf(T);
   $("year").textContent=yr;
@@ -3567,15 +3568,24 @@ function syncUI(){
         <span class="${cw>0?"war":""}">${cw>0?"⚔ "+cw:"和平"}</span></div>
     </div>`);
   }
-  $("civs").innerHTML=cl.join("");
-  $("civcount").textContent=`${alive} / ${meta.length}`;
+  /* 列表和编年史是重活：播放时最多每 220ms 重建一次，
+     而且鼠标正停在上面时跳过——否则元素被反复销毁重建，会闪、会点不中 */
+  const nowMs=performance.now();
+  const heavy=nowMs-uiHeavyAt>220;
+  const overList=$("civs").matches(":hover");
+  const overLog=$("chron").matches(":hover");
+  if(heavy&&!overList){
+    $("civs").innerHTML=cl.join("");
+    $("civcount").textContent=`${alive} / ${meta.length}`;
+  }
+  if(heavy) uiHeavyAt=nowMs;
 
   // 编年史
-  renderChronicle();
+  if(heavy&&!overLog) renderChronicle();
 
   // 时间
   $("scrub").value=T;
-  if(focusStar>=0) renderInspector();
+  if(focusStar>=0&&heavy&&!$("insp").matches(":hover")) renderInspector();
 }
 
 
