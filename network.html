@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>星图 · 推演台 v0.9.8</title>
-<!-- v0.9.8 · 2026-12-09 · 基线 archive/network-v0.9.7-2026-12-09.html -->
+<title>星图 · 推演台 v0.9.8-1</title>
+<!-- v0.9.8-1 · 2026-12-09 · 基线 archive/network-v0.9.8-2026-12-09.html -->
 <style>
   :root{
     --ink:#e6ecf6;
@@ -789,7 +789,7 @@ const yearOf=t=>Y0+t*YPT;
 /* 先判定，再演出：胜负和战损在这里就定死了 */
 function verdictOf(aPow,dPow){
   /* 投到"舰数"空间再比：舰队是集中起来的力量，守军摊在整颗行星上 */
-  const AB=1.0, TH=0.50;                  // 攻方不加成；过半才算赢
+  const AB=1.2, TH=0.48;                  // 攻方略占便宜：主动权和集中兵力
   const A=(2+Math.max(0,aPow)/1.6)*AB, D=2+Math.max(0,dPow)/1.6;
   const ratio=A/(A+D);                    // 攻方份额
   const win=ratio>TH?1:-1;
@@ -1582,7 +1582,7 @@ function simulate(seed,nCivs,interventions){
           txt:`<b>${c.short}</b> 的主战派下台了。档案里那二十年只留下一句「当时没人反对」。`});
       }
       c.tech=Math.min(12,c.tech+c.arch.tech*0.0021*(0.7+0.10*Math.sqrt(c.n))*(1-c.tech/13.2));
-      const range=Math.max(2,3+c.tech*0.75);       // 补给半径（站）
+      const range=Math.max(2,3+c.tech*0.75+Math.sqrt(c.n)*0.55);   // 补给半径（站）：版图越大，物流网越长
       c.range=range;
       const hops=supFor(c,t)||supplyOf(c);
       c.hops=hops;
@@ -1666,6 +1666,18 @@ function simulate(seed,nCivs,interventions){
       }
       c.n=c.list.length;
       c.peak=Math.max(c.peak,c.n);
+      /* 据点被归附/独立/荒废清空时也要算灭亡，否则会出现「0 个据点还活着」 */
+      if(c.alive&&c.list.length===0){
+        c.alive=false; c.deadAt=t;
+        ev("die",t,{civ:c.id,star:c.capital,
+          txt:pickL(TXL.die(`<b>${c.short}</b>`,nameOf(c.capital)),t,c.id)});
+        inherit(c,t);
+        for(let k=0;k<MAXCIV;k++) if(k!==c.id){
+          const x2=Math.min(k,c.id), y2=Math.max(k,c.id);
+          atWar[x2][y2]=0; warStart[x2][y2]=-1; warFlip[x2][y2]=-1;
+          warStreak[x2][y2]=null; warBreakBy[x2][y2]=-1; warBreakT[x2][y2]=-1; civilPair[x2][y2]=0;
+        }
+      }
 
       /* 扩张：只沿着边往外走 */
       const pExp=(0.045+0.0035*Math.min(c.n,14))*c.exp;
@@ -1986,7 +1998,7 @@ function simulate(seed,nCivs,interventions){
         const next=revolt?(c.gov+3)%6:(c.gov+1+Math.floor(rng()*2))%6;
         const d=Math.min(Math.abs(next-c.gov),6-Math.abs(next-c.gov));
         const aliveN=civs.reduce((acc,x)=>acc+(x.alive?1:0),0);
-        if(d>=2&&c.n>=5&&aliveN>4){   // 剩下没几个的时候不再分裂，让统一能有一个结局
+        if(d>=2&&c.n>=5&&aliveN>4&&aliveN<=6){   // 只在人不多的时候才分裂，否则一路分裂下去永远打不完
           /* 内战：远的先反 */
           const hs=c.hops||supplyOf(c);
           const pool=c.list.filter(x=>x!==c.capital)
@@ -4634,7 +4646,7 @@ if(Q.get("sys")){
 }
 if(Q.get("probe")){
   setTimeout(()=>{
-    $("diag").textContent=JSON.stringify({peace:sim.events.filter(e=>e.k==="peace").length,battles:sim.events.filter(e=>e.k==="battle").length,wars:sim.events.filter(e=>e.k==="war").length,seed:SEED,ticks:sim.ticks,unified:sim.unified,N:N_TICKS,
+    $("diag").textContent=JSON.stringify({top:Math.max(...sim.civs.filter(c=>c.alive).map(c=>c.n),0),nodes:sim.civs.reduce((a,c)=>a+(c.alive?c.n:0),0),peace:sim.events.filter(e=>e.k==="peace").length,battles:sim.events.filter(e=>e.k==="battle").length,wars:sim.events.filter(e=>e.k==="war").length,seed:SEED,ticks:sim.ticks,unified:sim.unified,N:N_TICKS,
       alive:sim.civs.filter(c=>c.alive).length, unifyEv:sim.events.filter(e=>e.k==="unify").length,
       lastT:sim.events.length?sim.events[sim.events.length-1].t:0});
   },300);
