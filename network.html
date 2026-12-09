@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>星图 · 推演台 v0.9.10</title>
-<!-- v0.9.10 · 2026-12-09 · 基线 archive/network-v0.9.9-2026-12-09.html -->
+<title>星图 · 推演台 v0.9.10-1</title>
+<!-- v0.9.10-1 · 2026-12-09 · 基线 archive/network-v0.9.10-2026-12-09.html -->
 <style>
   :root{
     --ink:#e6ecf6;
@@ -1025,6 +1025,7 @@ function simulate(seed,nCivs,interventions){
   const prevOwner=new Int16Array(N).fill(-1);    // 被谁夺走的
   const pop=new Float32Array(N), age=new Int16Array(N), cutT=new Int16Array(N), cutAnn=new Int8Array(N);
   const depot=new Uint8Array(N);        // 补给节点：中继补给，断一节塌一片
+  const raidCd=new Int16Array(N).fill(-99);   // 每个节点上次被空袭的年份
   for(let i=0;i<N;i++) if(stars[i].kind==="hub") depot[i]=3;   // 中枢天生是三级枢纽
   let lineSeq=0;                       // 血缘编号：同一个槽位换人，曲线不接上
   const civs=[];
@@ -1721,6 +1722,31 @@ function simulate(seed,nCivs,interventions){
           }
         }
         if(acted) c.depotCd=t;
+      }
+
+      /* ── 空袭：专炸补给节点，不占星系 ── */
+      if(c.wars>0){
+        for(const si of c.list){
+          for(const e of adj[si]){
+            const tv=e.v, o=owner[tv];
+            if(o===255||o===c.id||!depot[tv]) continue;
+            if(t-raidCd[tv]<30) continue;
+            const x2=Math.min(c.id,o), y2=Math.max(c.id,o);
+            if(!atWar[x2][y2]) continue;
+            const def2=civs[o]; if(!def2||!def2.alive) continue;
+            const chance=0.006+Math.max(0,c.tech-def2.tech)*0.004;
+            if(rng()>=chance) continue;
+            raidCd[tv]=t;
+            const before=depot[tv];
+            depot[tv]=before>1?before-1:0;      // 一级节点会被炸平
+            c.wary+=0.4;
+            const lvName=["","小站","中转港","枢纽"];
+            ev("raid",t,{civ:c.id,civ2:o,star:tv,
+              txt:before>1
+                ? `<b>${c.short}</b> 的空袭击中了 ${nameOf(tv)} 的补给节点。它从${lvName[before]}降成了${lvName[depot[tv]]}。`
+                : `<b>${c.short}</b> 的空袭把 ${nameOf(tv)} 的补给小站炸平了。<b>${def2.short}</b> 的航线断在这里。`});
+          }
+        }
       }
 
       /* 扩张：只沿着边往外走 */
@@ -3617,7 +3643,7 @@ function renderChronicle(){
     }
     const ev=e.items?e.items[0]:e;
     const rk=rankOf(ev);
-    const cls={war:"war",battle:"war",contact:"contact",die:"die",era:"era",dissolve:"die",collapse:"war",break:"war",join:"contact",cut:"contact",civil:"war",reform:"era",coup:"war",depot:"era",depot_lost:"war"}[ev.k]||"";
+    const cls={war:"war",battle:"war",contact:"contact",die:"die",era:"era",dissolve:"die",collapse:"war",break:"war",join:"contact",cut:"contact",civil:"war",reform:"era",coup:"war",depot:"era",depot_lost:"war",raid:"war"}[ev.k]||"";
     const big=rk===1?"major":"";
     const iv=ev.iv?"iv":"";
     const sub=(rk===1)?detailOf(ev):"";
@@ -4712,7 +4738,7 @@ if(Q.get("sys")){
 }
 if(Q.get("probe")){
   setTimeout(()=>{
-    $("diag").textContent=JSON.stringify({depots:sim.events.filter(e=>e.k==="depot").length,depotLost:sim.events.filter(e=>e.k==="depot_lost").length,top:Math.max(...sim.civs.filter(c=>c.alive).map(c=>c.n),0),nodes:sim.civs.reduce((a,c)=>a+(c.alive?c.n:0),0),peace:sim.events.filter(e=>e.k==="peace").length,battles:sim.events.filter(e=>e.k==="battle").length,wars:sim.events.filter(e=>e.k==="war").length,seed:SEED,ticks:sim.ticks,unified:sim.unified,N:N_TICKS,
+    $("diag").textContent=JSON.stringify({raids:sim.events.filter(e=>e.k==="raid").length,depots:sim.events.filter(e=>e.k==="depot").length,depotLost:sim.events.filter(e=>e.k==="depot_lost").length,top:Math.max(...sim.civs.filter(c=>c.alive).map(c=>c.n),0),nodes:sim.civs.reduce((a,c)=>a+(c.alive?c.n:0),0),peace:sim.events.filter(e=>e.k==="peace").length,battles:sim.events.filter(e=>e.k==="battle").length,wars:sim.events.filter(e=>e.k==="war").length,seed:SEED,ticks:sim.ticks,unified:sim.unified,N:N_TICKS,
       alive:sim.civs.filter(c=>c.alive).length, unifyEv:sim.events.filter(e=>e.k==="unify").length,
       lastT:sim.events.length?sim.events[sim.events.length-1].t:0});
   },300);
