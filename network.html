@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>星图 · 推演台 v0.9.7</title>
-<!-- v0.9.7 · 2026-12-09 · 基线 archive/network-v0.9.6-2-2026-12-09.html -->
+<title>星图 · 推演台 v0.9.8</title>
+<!-- v0.9.8 · 2026-12-09 · 基线 archive/network-v0.9.7-2026-12-09.html -->
 <style>
   :root{
     --ink:#e6ecf6;
@@ -1024,6 +1024,7 @@ function simulate(seed,nCivs,interventions){
   const unrest=new Float32Array(N);              // 占领区的不满
   const prevOwner=new Int16Array(N).fill(-1);    // 被谁夺走的
   const pop=new Float32Array(N), age=new Int16Array(N), cutT=new Int16Array(N), cutAnn=new Int8Array(N);
+  let lineSeq=0;                       // 血缘编号：同一个槽位换人，曲线不接上
   const civs=[];
 
   const n=Math.min(nCivs,ARCH.length);
@@ -1037,7 +1038,7 @@ function simulate(seed,nCivs,interventions){
     const a=ARCH[archIdx[i]];
     const nmSel=(a.alts&&rng()<0.62)?a.alts[Math.floor(rng()*a.alts.length)]:[a.name,a.short];
     civs.push({id:i,name:nmSel[0],short:nmSel[1],base:stripPol(nmSel[1]),
-      gov:IDEO[archIdx[i]][0],creed:IDEO[archIdx[i]][1],color:a.color,arch:a,
+      gov:IDEO[archIdx[i]][0],creed:IDEO[archIdx[i]][1],color:a.color,arch:a,line:++lineSeq,
       tech:1+rng()*0.3,exp:a.exp*(0.85+rng()*0.3),aggr:a.aggr*(0.85+rng()*0.3),
       list:[si],capital:si,hq:si,n:1,pop:1,alive:true,wars:0,wary:0,peak:1,founded:0,deadAt:-1,
       fleets:[{at:si,mov:null,str:1.3}]});
@@ -1071,6 +1072,24 @@ function simulate(seed,nCivs,interventions){
 
   const rel=[],met=[],atWar=[],warStart=[],warFlip=[],warStreak=[],warBreakBy=[],warBreakT=[],civilPair=[];
   const pendingMyth=[];
+  const allocSlot=(year,reuse)=>{
+    const YEARS=300;               // 死了以后要空一阵，不能马上就有人补上
+    if(civs.length<MAXCIV) return civs.length;
+    if(!reuse) return -1;            // 只有内战才顶替死者的席位
+    for(let i=0;i<civs.length;i++){
+      if(civs[i].alive) continue;
+      if(year-(civs[i].deadAt||0)<YEARS) continue;
+      for(let k=0;k<MAXCIV;k++){
+        rel[i][k]=0.5; rel[k][i]=0.5; met[i][k]=0; met[k][i]=0;
+        const x=Math.min(i,k), y=Math.max(i,k);
+        atWar[x][y]=0; warStart[x][y]=-1; warFlip[x][y]=-1;
+        warStreak[x][y]=null; warBreakBy[x][y]=-1; warBreakT[x][y]=-1;
+        civilPair[x][y]=0;
+      }
+      return i;
+    }
+    return -1;
+  };
   let ascended=-1, ascendT=-1; // 有文明跨过那道线了吗
   let eligibleYears=0;         // 有多少「文明年」满足跃迁条件
   let miCount=0;               // 观测者出手的次数
@@ -1094,7 +1113,7 @@ function simulate(seed,nCivs,interventions){
   let ivTick=-1;
   const ev=(k,t,d)=>{ d.k=k; d.t=t; if(t===ivTick) d.iv=1; events.push(d); };
   const stamp=()=>{
-    histMeta.push(civs.map(c=>({alive:c.alive,tech:c.tech,n:c.n,pop:c.pop,wars:c.wars,cap:c.capital})));
+    histMeta.push(civs.map(c=>({line:c.line,color:c.color,alive:c.alive,tech:c.tech,n:c.n,pop:c.pop,wars:c.wars,cap:c.capital})));
     let w=0; for(let i=0;i<MAXCIV;i++)for(let j=i+1;j<MAXCIV;j++) if(atWar[i][j]) w++;
     histWars.push(w);
   };
@@ -1184,20 +1203,21 @@ function simulate(seed,nCivs,interventions){
   }
 
   /* 造一个新势力：分离出来的、或者造反起家的 */
-  function spawnCiv(at,parent,kind,t){
-    if(civs.length>=MAXCIV) return -1;
-    const id=civs.length, nm=genCivName(at);
+  function spawnCiv(at,parent,kind,t,reuse){
+    const id=allocSlot(t,reuse);
+    if(id<0) return -1;
+    const nm=genCivName(at);
     const base=parent||{tech:2,exp:0.5,aggr:0.4,arch:ARCH[0]};
     const pg=(parent&&parent.gov!=null)?parent.gov:0;
     const pc=(parent&&parent.creed!=null)?parent.creed:0;
     const ngov=kind==="rebel"?((pg+3)%6):pg;
     const ncreed=kind==="rebel"?((pc+1+Math.floor(rng()*2))%6):pc;
-    civs.push({id,name:nm,short:nm,base:stripPol(nm),gov:ngov,creed:ncreed,color:pickColor(),arch:base.arch,
+    civs[id]={id,name:nm,short:nm,base:stripPol(nm),gov:ngov,creed:ncreed,color:pickColor(),line:++lineSeq,arch:base.arch,
       tech:Math.max(1,base.tech*(0.72+rng()*0.18)),
       exp:clamp(base.exp*(0.75+rng()*0.55),0.2,1),
       aggr:clamp(base.aggr*0.7+0.28+rng()*0.3,0,1),
       list:[at],capital:at,hq:at,n:1,pop:pop[at],alive:true,wars:0,wary:0,peak:1,
-      founded:t,deadAt:-1,fleets:[{at,mov:null,str:kind==="rebel"?1.15:1.0}]});
+      founded:t,deadAt:-1,fleets:[{at,mov:null,str:kind==="rebel"?1.15:1.0}]};
     civs[id].short=civTitle(civs[id]);
     owner[at]=id;
     for(let j=0;j<stars[at].planets.length;j++) hold[at*8+j]=id;
@@ -1302,14 +1322,15 @@ function simulate(seed,nCivs,interventions){
       if(iv.t!==t) continue;
       if(iv.type==="seed"&&!taken(iv.star)&&!stars[iv.star].dead){
         const a=ARCH[iv.arch%ARCH.length];
-        const id=civs.length;
+        const id=allocSlot(t,false);
+        if(id<0) continue;
         if(id<MAXCIV){
-          civs.push({id,name:a.name,short:a.short,base:stripPol(a.short),
-            gov:Math.floor(rng()*6),creed:Math.floor(rng()*6),color:a.color,arch:a,
+          civs[id]={id,name:a.name,short:a.short,base:stripPol(a.short),
+            gov:Math.floor(rng()*6),creed:Math.floor(rng()*6),color:a.color,line:++lineSeq,arch:a,
             tech:Math.max(1.2,civs.reduce((m,c)=>Math.max(m,c.tech),0)*0.55),
             exp:a.exp,aggr:a.aggr,list:[iv.star],capital:iv.star,hq:iv.star,n:1,pop:0.6,
             alive:true,wars:0,wary:0,peak:1,founded:t,deadAt:-1,
-            fleets:[{at:iv.star,mov:null,str:1.2}]});
+            fleets:[{at:iv.star,mov:null,str:1.2}]};
           civs[id].short=civTitle(civs[id]);
           owner[iv.star]=id; pop[iv.star]=0.6; age[iv.star]=0;
           for(let j=0;j<stars[iv.star].planets.length;j++) hold[iv.star*8+j]=id;
@@ -1964,14 +1985,15 @@ function simulate(seed,nCivs,interventions){
         const revolt=rng()<0.45;
         const next=revolt?(c.gov+3)%6:(c.gov+1+Math.floor(rng()*2))%6;
         const d=Math.min(Math.abs(next-c.gov),6-Math.abs(next-c.gov));
-        if(d>=2&&c.n>=5){
+        const aliveN=civs.reduce((acc,x)=>acc+(x.alive?1:0),0);
+        if(d>=2&&c.n>=5&&aliveN>4){   // 剩下没几个的时候不再分裂，让统一能有一个结局
           /* 内战：远的先反 */
           const hs=c.hops||supplyOf(c);
           const pool=c.list.filter(x=>x!==c.capital)
             .sort((x,y)=>((hs[y]|0)-(hs[x]|0))||(x-y));
           if(pool.length>=3){
             const take=pool.slice(0,Math.max(2,Math.floor(pool.length*0.5)));
-            const lid=spawnCiv(take[0],c,"rebel",t);
+            const lid=spawnCiv(take[0],c,"rebel",t,true);
             if(lid>=0){
               const R=civs[lid];
               R.gov=next; R.creed=c.creed; R.short=civTitle(R); R.name=R.short;
@@ -3333,7 +3355,7 @@ const $=id=>document.getElementById(id);
 let lastUI=-1;
 
 /* 实力曲线：整段历史的走势，一帧画好底图，之后只叠一个游标 */
-let pcurve=null, pmax=1, pbase=null;
+let pcurve=null, pcolors=[], plast=[], pmax=1, pbase=null;
 let oracleOpen=false, oracleStart=0, oracleHold=0;
 function buildPowerChart(){
   const N=uni.N, S=sim.histOwner.length, K=sim.civs.length;
