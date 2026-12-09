@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>星图 · 推演台 v0.9.11</title>
-<!-- v0.9.11 · 2026-12-09 · 基线 archive/network-v0.9.10-2-2026-12-09.html -->
+<title>星图 · 推演台 v0.9.11-1</title>
+<!-- v0.9.11-1 · 2026-12-09 · 基线 archive/network-v0.9.11-2026-12-09.html -->
 <style>
   :root{
     --ink:#e6ecf6;
@@ -1895,7 +1895,8 @@ function simulate(seed,nCivs,interventions){
             c.list.push(f.at); c.n=c.list.length; def.n=def.list.length;
             const loss=Math.round(pop[f.at]*80+6);
             const txt=pickL(TXL.battle(c.short,def.short,nameOf(f.at),siteOf(f.at),loss),t,f.at);
-            ev("battle",t,{civ:c.id,civ2:def.id,star:f.at,txt,bs:bseed,ap:f.str,dp:garrison});
+            ev("battle",t,{civ:c.id,civ2:def.id,star:f.at,txt,bs:bseed,ap:f.str,dp:garrison,
+              ac:c.color,bc:def.color});
             if(depot[f.at]){
               depot[f.at]=Math.max(1,depot[f.at]-1);   // 设施被打坏一级
               ev("depot_lost",t,{civ:def.id,civ2:c.id,star:f.at,
@@ -3057,6 +3058,29 @@ function drawLanes(){
 
 const _order=[];
 /* 补给节点：一个小小的菱形，用所属势力的颜色 */
+/* 色相旋转：只用在战斗视图里区分双方 */
+function shiftHue(hex,deg){
+  const [r,g,b]=rgbOf(hex).map(v=>v/255);
+  const mx=Math.max(r,g,b),mn=Math.min(r,g,b),l=(mx+mn)/2;
+  let h=0,sat=0;
+  if(mx!==mn){
+    const d=mx-mn;
+    sat=l>0.5?d/(2-mx-mn):d/(mx+mn);
+    h=mx===r?((g-b)/d+(g<b?6:0)):mx===g?((b-r)/d+2):((r-g)/d+4);
+    h*=60;
+  }
+  h=(h+deg)%360;
+  const c=(1-Math.abs(2*l-1))*sat;
+  const x2=c*(1-Math.abs((h/60)%2-1));
+  const m=l-c/2;
+  let rr=0,gg=0,bb=0;
+  if(h<60){rr=c;gg=x2;} else if(h<120){rr=x2;gg=c;}
+  else if(h<180){gg=c;bb=x2;} else if(h<240){gg=x2;bb=c;}
+  else if(h<300){rr=x2;bb=c;} else {rr=c;bb=x2;}
+  const to=v=>Math.round((v+m)*255).toString(16).padStart(2,"0");
+  return "#"+to(rr)+to(gg)+to(bb);
+}
+
 function drawDepotMark(x,y,r,a,oc,lv){
   const col=(oc!==255&&sim.civs[oc])?sim.civs[oc].color:"#8fa3b8";
   ctx.globalAlpha=a*0.9;
@@ -3657,7 +3681,7 @@ function renderChronicle(){
     const big=rk===1?"major":"";
     const iv=ev.iv?"iv":"";
     const sub=(rk===1)?detailOf(ev):"";
-    return `<div class="ev ${cls} ${big} ${iv} ${rk===1?"r1":""}" data-t="${ev.t}" data-star="${ev.star==null?"":ev.star}"${ev.bs?` data-bs="${ev.bs}" data-ap="${ev.ap}" data-dp="${ev.dp}" data-civ="${ev.civ}" data-civ2="${ev.civ2}"`:""}>
+    return `<div class="ev ${cls} ${big} ${iv} ${rk===1?"r1":""}" data-t="${ev.t}" data-star="${ev.star==null?"":ev.star}"${ev.bs?` data-bs="${ev.bs}" data-ap="${ev.ap}" data-dp="${ev.dp}" data-civ="${ev.civ}" data-civ2="${ev.civ2}"${ev.ac?` data-ac="${ev.ac}"`:""}${ev.bc?` data-bc="${ev.bc}"`:""}`:""}>
       <div class="h"><span class="y">${yearOf(ev.t)}${ev.bs?" ▶":""}</span>
       <div class="t">${ev.txt}${sub?`<span class="sub">${sub}</span>`:""}</div></div></div>`;
   });
@@ -3670,7 +3694,8 @@ $("events").addEventListener("click",e=>{
   const el=e.target.closest(".ev"); if(!el) return;
   if(el.dataset.bs){
     openBattle(parseInt(el.dataset.bs,10),parseFloat(el.dataset.ap),parseFloat(el.dataset.dp),
-      parseInt(el.dataset.star,10),parseInt(el.dataset.civ,10),parseInt(el.dataset.civ2,10));
+      parseInt(el.dataset.star,10),parseInt(el.dataset.civ,10),parseInt(el.dataset.civ2,10),
+      el.dataset.ac||null, el.dataset.bc||null);
     return;
   }
   const s=el.dataset.star;
@@ -3841,7 +3866,7 @@ const bcam={yaw:0.36,pitch:-0.52,dist:270};
 let battleFocal=1500;
 const nameOfStar=i=>uni.stars[i].zh||uni.stars[i].given||uni.stars[i].des;
 
-function openBattle(bs,ap,dp,node,civ,civ2){
+function openBattle(bs,ap,dp,node,civ,civ2,colA,colB){
   const res=resolveBattle(bs,ap,dp,true);
   const sp=proj(uni.stars[node].x,uni.stars[node].y,uni.stars[node].z);
   const bg=[]; const brng=mulberry32((bs>>>0)||7);
@@ -3851,6 +3876,7 @@ function openBattle(bs,ap,dp,node,civ,civ2){
     bg.push([r*ss*Math.cos(th), r*u, r*ss*Math.sin(th), 0.12+brng()*0.5]);
   }
   battle={seed:bs,node,res,frame:0,playing:true,civ,civ2,ap,dp,bg,
+    colA:colA||null, colB:colB||null,
     t0:null, skip:false, freezeAt:null, headShown:false,
     camYaw:bcam.yaw, camPitch:bcam.pitch, camDist:bcam.dist,
     cam0:{fx:cam.fx,fy:cam.fy,fz:cam.fz,dist:cam.dist,yaw:cam.yaw,pitch:cam.pitch}};
@@ -4094,6 +4120,18 @@ function bproj(x,y,z,sx,sy){
 }
 
 function drawSystemScene(fr,cur,prev,r,now){
+  /* 双方颜色：直接用主界面势力列表里的颜色 */
+  let CIA=(battle&&battle.colA)?battle.colA:((battle&&battle.civ>=0&&sim.civs[battle.civ])?sim.civs[battle.civ].color:"#7fdcff");
+  let CIB=(battle&&battle.colB)?battle.colB:((battle&&battle.civ2>=0&&sim.civs[battle.civ2])?sim.civs[battle.civ2].color:"#ffb347");
+  /* 两家颜色太像的时候，把守方颜色转一下色相，否则分不清谁是谁 */
+  {
+    const pa=rgbOf(CIA), pb=rgbOf(CIB);
+    const dist=Math.abs(pa[0]-pb[0])+Math.abs(pa[1]-pb[1])+Math.abs(pa[2]-pb[2]);
+    if(dist<190) CIB=shiftHue(CIB,150);
+  }
+  const RGA=rgbOf(CIA).join(","), RGB=rgbOf(CIB).join(",");
+  const COLA=atk=>atk?CIA:CIB;
+  const RGBA=(atk)=>atk?RGA:RGB;
   const sx=0, sy=0;
   // 帧间插值：把"每一分钟一个跳变"变成连续运动
   const tr=battle.res.trace;
@@ -4246,7 +4284,7 @@ function drawSystemScene(fr,cur,prev,r,now){
     for(const f of shotFx){
       const k=(tnow-f.t0)/f.life;
       if(k<0||k>1) continue;
-      const col=f.atk?"127,220,255":"255,179,71";
+      const col=f.atk?RGA:RGB;
       const pa=bproj(f.ax,f.ay,f.az,sx,sy), pb=bproj(f.bx,f.by,f.bz,sx,sy);
       if(!pa||!pb) continue;
       const dx=pb.x-pa.x, dy=pb.y-pa.y;
@@ -4314,7 +4352,7 @@ function drawSystemScene(fr,cur,prev,r,now){
       }
       if(broke&&pts.length<3) continue;
       if(pts.length<3) continue;
-      const col=atk?"127,220,255":"255,179,71";
+      const col=RGBA(atk);
       const head=pts[pts.length-1], tail=pts[0];
       const grd=ctx.createLinearGradient(tail.x,tail.y,head.x,head.y);
       grd.addColorStop(0,`rgba(${col},0)`);
@@ -4339,7 +4377,7 @@ function drawSystemScene(fr,cur,prev,r,now){
       const p1=bproj(u0[0],u0[1],u0[2],sx,sy), p2=bproj(U[ti][0],U[ti][1],U[ti][2],sx,sy);
       if(!p1||!p2) continue;
       ctx.beginPath();ctx.moveTo(p1.x,p1.y);ctx.lineTo(p2.x,p2.y);
-      ctx.strokeStyle=i<r.na?"rgba(127,220,255,.085)":"rgba(255,179,71,.085)";
+      ctx.strokeStyle=`rgba(${i<r.na?RGA:RGB},.085)`;
       ctx.lineWidth=0.7;ctx.stroke();
     }
   }
@@ -4381,7 +4419,7 @@ function drawSystemScene(fr,cur,prev,r,now){
         if(ax*ax+ay*ay+az*az>1e-6) fwd=[ax,ay,az];
       }
       if(!fwd) fwd=atk?[1,0,0]:[-1,0,0];
-      drawShip3D(u[0],u[1],u[2],fwd,atk?"#7fdcff":"#ffb347",u[3]/100,atk,now,i,u[4]===2,sz,sx,sy,fr);
+      drawShip3D(u[0],u[1],u[2],fwd,COLA(atk),u[3]/100,atk,now,i,u[4]===2,sz,sx,sy,fr);
     }
   }
 
@@ -4394,7 +4432,7 @@ function drawSystemScene(fr,cur,prev,r,now){
       const gg=ctx.createRadialGradient(p.x,p.y,0,p.x,p.y,54);
       gg.addColorStop(0,"rgba(255,255,255,.95)");
       gg.addColorStop(.22,atk?"rgba(170,240,255,.75)":"rgba(255,226,170,.75)");
-      gg.addColorStop(.6,atk?"rgba(127,220,255,.18)":"rgba(255,179,71,.18)");
+      gg.addColorStop(.6,`rgba(${RGBA(atk)},.18)`);
       gg.addColorStop(1,"rgba(0,0,0,0)");
       ctx.fillStyle=gg;ctx.beginPath();ctx.arc(p.x,p.y,54,0,7);ctx.fill();
       ctx.beginPath();ctx.arc(p.x,p.y,26,0,7);
@@ -4733,7 +4771,7 @@ function drawShip3D(px,py,pz,fwd,col,hp,atk,now,i,retire,sz,sx,sy,fr){
     ctx.globalAlpha=retire?0.35:1;
     ctx.fillStyle="rgba(255,255,255,.12)";
     ctx.fillRect(nose.x-bw,nose.y-16*sc,bw*2,2);
-    ctx.fillStyle=atk?"rgba(127,220,255,.9)":"rgba(255,179,71,.9)";
+    ctx.fillStyle=rgba(col,.9);
     ctx.fillRect(nose.x-bw,nose.y-16*sc,bw*2*hp,2);
     ctx.globalAlpha=1;
   }
@@ -4787,6 +4825,11 @@ if(Q.get("sys")){
   setTimeout(()=>{ try{ selectStar(+Q.get("sys")||0); openSystemView(+Q.get("sys")||0);
     if(Q.get("skip")) battle.skip=true;
   }catch(e){ $("diag").textContent="SYS_FAIL "+e.message; } },400);
+}
+if(Q.get("who")){
+  setTimeout(()=>{ try{ if(battle){ $("diag").textContent=JSON.stringify({civ:battle.civ,civ2:battle.civ2,
+    colA:battle.colA||null,colB:battle.colB||null,ca:battle.civ>=0&&sim.civs[battle.civ]?sim.civs[battle.civ].color:null,
+    cb:battle.civ2>=0&&sim.civs[battle.civ2]?sim.civs[battle.civ2].color:null}); } }catch(e){ $("diag").textContent="WHOFAIL "+e.message; } }, 1200);
 }
 if(Q.get("probe")){
   setTimeout(()=>{
@@ -4844,7 +4887,7 @@ if(Q.get("bplay")){
 }
 if(Q.get("bt")){
   const ev=sim.events.find(e=>e.bs&&e.t<=(T||N_TICKS));
-  if(ev){ openBattle(ev.bs,ev.ap,ev.dp,ev.star,ev.civ,ev.civ2);
+  if(ev){ openBattle(ev.bs,ev.ap,ev.dp,ev.star,ev.civ,ev.civ2,ev.ac,ev.bc);
     battle.frame=parseFloat(Q.get("bt"))||0; battle.playing=false; battle.freezeAt=Q.get("bz")!=null?T_ALL*parseFloat(Q.get("bz")):null; battle.t0=performance.now()-T_ALL;
     if(Q.get("exit")){ battle.exiting=true; battle.exitFrozen=parseFloat(Q.get("exit"))||0; document.body.classList.add("closing"); }
     if(Q.get("kill")){ const tr=battle.res.trace; for(let i=0;i<tr.length;i++){ if(tr[i].kills&&tr[i].kills.length){ battle.frame=i; break; } } }
