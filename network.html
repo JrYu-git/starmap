@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>星图 · 推演台 v0.9.5-5</title>
-<!-- v0.9.5-5 · 2026-12-09 · 基线 archive/network-v0.9.5-4-2026-12-09.html -->
+<title>星图 · 推演台 v0.9.6</title>
+<!-- v0.9.6 · 2026-12-09 · 基线 archive/network-v0.9.5-5-2026-12-09.html -->
 <style>
   :root{
     --ink:#e6ecf6;
@@ -998,7 +998,7 @@ function simulate(seed,nCivs,interventions){
   const wasOwned=new Uint8Array(N);              // 曾经有过人（废墟）
   const unrest=new Float32Array(N);              // 占领区的不满
   const prevOwner=new Int16Array(N).fill(-1);    // 被谁夺走的
-  const pop=new Float32Array(N), age=new Int16Array(N);
+  const pop=new Float32Array(N), age=new Int16Array(N), cutT=new Int16Array(N), cutAnn=new Int8Array(N);
   const civs=[];
 
   const n=Math.min(nCivs,ARCH.length);
@@ -1100,6 +1100,15 @@ function simulate(seed,nCivs,interventions){
       }
     }
     return hops;
+  }
+  let supY=-99, supMap=[];
+  function supFor(c,yr){
+    const key=Math.floor(yr/3);            // 补给图每 3 年重算一次，够用
+    if(supY!==key){
+      supY=key;
+      supMap=civs.map(x=>(x.alive&&owner[x.capital]===x.id)?supplyOf(x):null);
+    }
+    return supMap[c.id]||null;
   }
   function cutCount(c){
     const h=supplyOf(c); let k=0;
@@ -1517,7 +1526,7 @@ function simulate(seed,nCivs,interventions){
       c.tech=Math.min(12,c.tech+c.arch.tech*0.0021*(0.7+0.10*Math.sqrt(c.n))*(1-c.tech/13.2));
       const range=Math.max(2,3+c.tech*0.75);       // 补给半径（站）
       c.range=range;
-      const hops=supplyOf(c);
+      const hops=supFor(c,t)||supplyOf(c);
       c.hops=hops;
 
       let sum=0;
@@ -1533,15 +1542,71 @@ function simulate(seed,nCivs,interventions){
       }
       c.pop=sum;
 
+      /* ── 补给断了以后：失联 → 归附 / 独立 → 萎缩 → 荒废 ── */
+      let newlyCut=[];
       for(let k=c.list.length-1;k>=0;k--){
         const si=c.list[k];
-        if(pop[si]<0.05&&c.list.length>1){
+        if(si===c.capital){ cutT[si]=0; continue; }
+        /* 迟滞：掉出去要超过 1.5 倍半径，恢复只要回到 1.2 倍以内 */
+        const wasCut=cutT[si]>0;
+        const out=wasCut?(hops[si]<0||hops[si]>range*1.5):(hops[si]<0||hops[si]>range*1.2);
+        if(!out){ cutT[si]=0; cutAnn[si]=0; continue; }
+        cutT[si]++;
+        const yrs=cutT[si];
+        if(yrs===4&&!cutAnn[si]){ cutAnn[si]=1; newlyCut.push(si); }
+        if(yrs>=5&&rng()<0.02){
+          /* 归附：附近有能供上补给的邻国 */
+          let best=-1,bd=1e9;
+          for(const c2 of civs){
+            if(!c2.alive||c2.id===c.id||owner[c2.capital]!==c2.id) continue;
+            const h2=supFor(c2,t);
+            if(!h2) continue;
+            for(const q of c2.list){
+              if(h2[q]<0||h2[q]>c2.range) continue;
+              const d=g.dist[si*N+q];
+              if(d<bd&&d<=10){bd=d;best=c2.id;}
+            }
+          }
+          if(best>=0){
+            const c2=civs[best];
+            owner[si]=best;
+            for(let j=0;j<stars[si].planets.length;j++) hold[si*8+j]=best;
+            c.list.splice(k,1); c2.list.push(si);
+            c.n=c.list.length; c2.n=c2.list.length;
+            cutT[si]=0;
+            ev("join",t,{civ:c.id,civ2:best,star:si,
+              txt:`${nameOf(si)} 断了整整 ${yrs} 年，最后挂到了 <b>${c2.short}</b> 名下。城头换了旗，人没换。`});
+            continue;
+          }
+        }
+        if(yrs>=6&&rng()<0.015&&pop[si]>=0.8&&c.list.length>1){
+          /* 独立：自己立了个政府 */
+          const id=spawnCiv(si,c,"rebel",t);
+          if(id>=0){
+            c.list.splice(k,1); c.n=c.list.length;
+            civs[id].pop=pop[si];
+            cutT[si]=0;
+            ev("secede",t,{civ:id,civ2:c.id,star:si,
+              txt:`${nameOf(si)} 宣布脱离 <b>${c.short}</b>。它在补给线断掉的第 ${yrs} 年自己选了个政府。`});
+            continue;
+          }
+        }
+        if(yrs>=8) pop[si]*=Math.max(0.65,1-0.04*Math.min(3,yrs-7));
+        if(pop[si]<0.05&&c.list.length>1&&rng()<0.4){
           owner[si]=255;
           for(let j=0;j<stars[si].planets.length;j++) hold[si*8+j]=255;
           c.list.splice(k,1);
+          cutT[si]=0; cutAnn[si]=0;
           ev("abandon",t,{civ:c.id,star:si,
-            txt:`${nameOf(si)} 补给断绝，守军撤走。`});
+            txt:`${nameOf(si)} 没有人再来了。最后一批人是在第 ${yrs} 年走的。`});
         }
+      }
+      if(newlyCut.length){
+        const first=newlyCut[0], last=newlyCut[newlyCut.length-1];
+        ev("cut",t,{civ:c.id,star:first,
+          txt:newlyCut.length===1
+            ? `${nameOf(first)} 与母星的补给线断了。<b>${c.short}</b> 名义上还管着它。`
+            : `<b>${c.short}</b> 有 ${newlyCut.length} 处据点同时失去联络：从 ${nameOf(first)} 到 ${nameOf(last)}。`});
       }
       c.n=c.list.length;
       c.peak=Math.max(c.peak,c.n);
@@ -1862,17 +1927,12 @@ function simulate(seed,nCivs,interventions){
     for(const c of civs){
       if(!c.alive||c.wary<110) continue;
       if(rng()>0.008) continue;
-      const keep=[]; let lost=0;
-      for(const si of c.list){
-        if(si!==c.capital&&rng()<0.42){
-          owner[si]=255;
-          for(let j=0;j<stars[si].planets.length;j++) hold[si*8+j]=255;
-          lost++;
-        }else keep.push(si);
-      }
-      c.list=keep; c.n=keep.length;
+      /* 不再是「一年蒸发四成」，而是科技崩一截：补给半径缩小，
+         边疆因此成片失联，后面的补给链会一年一年把它拖垮 */
       c.tech=Math.max(0.8,c.tech-1.6);
       c.wary=0;
+      let lost=0;
+      for(const si of c.list) if(si!==c.capital&&cutT[si]>0) lost++;
       if(!c.n||c.n===0){
         c.alive=false; c.deadAt=t;
         ev("die",t,{civ:c.id,star:c.capital,
@@ -1880,7 +1940,7 @@ function simulate(seed,nCivs,interventions){
         inherit(c,t);
       }else if(lost>0){
         ev("cut",t,{civ:c.id,star:c.capital,
-          txt:`<b>${c.short}</b> 大崩溃。${lost} 处据点在一代人之内被放弃，档案断了几百年。`});
+          txt:`<b>${c.short}</b> 大崩溃。${lost} 处据点失去联络，朝廷的命令到不了那么远。`});
       }
     }
 
@@ -3239,7 +3299,7 @@ function renderChronicle(){
     }
     const ev=e.items?e.items[0]:e;
     const rk=rankOf(ev);
-    const cls={war:"war",battle:"war",contact:"contact",die:"die",era:"era",dissolve:"die",collapse:"war",break:"war"}[ev.k]||"";
+    const cls={war:"war",battle:"war",contact:"contact",die:"die",era:"era",dissolve:"die",collapse:"war",break:"war",join:"contact",cut:"contact"}[ev.k]||"";
     const big=rk===1?"major":"";
     const iv=ev.iv?"iv":"";
     const sub=(rk===1)?detailOf(ev):"";
