@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>星图 · 推演台 v0.9.6</title>
-<!-- v0.9.6 · 2026-12-09 · 基线 archive/network-v0.9.5-5-2026-12-09.html -->
+<title>星图 · 推演台 v0.9.6-1</title>
+<!-- v0.9.6-1 · 2026-12-09 · 基线 archive/network-v0.9.6-2026-12-09.html -->
 <style>
   :root{
     --ink:#e6ecf6;
@@ -1089,6 +1089,8 @@ function simulate(seed,nCivs,interventions){
   const nameOf=i=>stars[i].zh||stars[i].given||stars[i].des;
   const siteOf=i=>nameOf(i)+" "+(stars[i].siteName||"I");
 
+
+
   function supplyOf(c){
     const hops=new Int16Array(N).fill(-1);
     if(owner[c.capital]!==c.id) return hops;
@@ -1575,7 +1577,7 @@ function simulate(seed,nCivs,interventions){
             c.n=c.list.length; c2.n=c2.list.length;
             cutT[si]=0;
             ev("join",t,{civ:c.id,civ2:best,star:si,
-              txt:`${nameOf(si)} 断了整整 ${yrs} 年，最后挂到了 <b>${c2.short}</b> 名下。城头换了旗，人没换。`});
+              txt:pickL(TXL.join(c.short,c2.short,nameOf(si),yrs),t,si)});
             continue;
           }
         }
@@ -1587,7 +1589,7 @@ function simulate(seed,nCivs,interventions){
             civs[id].pop=pop[si];
             cutT[si]=0;
             ev("secede",t,{civ:id,civ2:c.id,star:si,
-              txt:`${nameOf(si)} 宣布脱离 <b>${c.short}</b>。它在补给线断掉的第 ${yrs} 年自己选了个政府。`});
+              txt:pickL(TXL.secede(c.short,nameOf(si),yrs),t,si)});
             continue;
           }
         }
@@ -1598,15 +1600,13 @@ function simulate(seed,nCivs,interventions){
           c.list.splice(k,1);
           cutT[si]=0; cutAnn[si]=0;
           ev("abandon",t,{civ:c.id,star:si,
-            txt:`${nameOf(si)} 没有人再来了。最后一批人是在第 ${yrs} 年走的。`});
+            txt:pickL(TXL.abandon(c.short,nameOf(si),yrs),t,si)});
         }
       }
       if(newlyCut.length){
         const first=newlyCut[0], last=newlyCut[newlyCut.length-1];
         ev("cut",t,{civ:c.id,star:first,
-          txt:newlyCut.length===1
-            ? `${nameOf(first)} 与母星的补给线断了。<b>${c.short}</b> 名义上还管着它。`
-            : `<b>${c.short}</b> 有 ${newlyCut.length} 处据点同时失去联络：从 ${nameOf(first)} 到 ${nameOf(last)}。`});
+          txt:pickL(TXL.cut(c.short,nameOf(first),nameOf(last),newlyCut.length),t,first)});
       }
       c.n=c.list.length;
       c.peak=Math.max(c.peak,c.n);
@@ -1646,7 +1646,7 @@ function simulate(seed,nCivs,interventions){
             const mile=(c.n%10===0);
             if(stars[best].zh||mile||rng()<0.45){
               ev("col",t,{civ:c.id,star:best,
-                txt:`<b>${c.short}</b> 在 ${siteOf(best)} 设${kind}${mile?`，第 ${c.n} 站`:""}。`});
+                txt:pickL(TXL.col(`<b>${c.short}</b>`,siteOf(best),kind,mile,c.n),t,best)});
             }
           }
         }
@@ -1693,9 +1693,8 @@ function simulate(seed,nCivs,interventions){
         warStreak[a][b]=null; warBreakBy[a][b]=-1; warBreakT[a][b]=-1;
         rel[a][b]=clamp(rel[a][b]+0.25,0,0.9);
         const tookTerritory=warFlip[a][b]>=0;
-        ev("peace",t,{civ:a,civ2:b,dur:tired,txt:rng()<0.55
-          ? `<b>${A.short}</b> 与 <b>${B.short}</b> 停战。双方都没有赢。`
-          : `<b>${A.short}</b> 与 <b>${B.short}</b> 签署停火，边界回到几百年前的样子。`});
+        ev("peace",t,{civ:a,civ2:b,dur:tired,
+          txt:pickL(TXL.peace(`<b>${A.short}</b>`,`<b>${B.short}</b>`,tired),t,a*17+b)});
       }
     }
 
@@ -1755,18 +1754,13 @@ function simulate(seed,nCivs,interventions){
             def.list=def.list.filter(x=>x!==f.at);
             c.list.push(f.at); c.n=c.list.length; def.n=def.list.length;
             const loss=Math.round(pop[f.at]*80+6);
-            const q=rng();
-            const txt=q<0.4
-              ? `${nameOf(f.at)} 陷落。<b>${c.short}</b> 攻占 <b>${def.short}</b> 的据点，${loss} 万人流散。`
-              : q<0.7
-              ? `在 ${nameOf(f.at)}，<b>${def.short}</b> 的最后一条防线崩溃。${loss} 万人下落不明。`
-              : `${nameOf(f.at)} 易手。<b>${c.short}</b> 的旗帜升起时，港口还在燃烧。`;
+            const txt=pickL(TXL.battle(c.short,def.short,nameOf(f.at),siteOf(f.at),loss),t,f.at);
             ev("battle",t,{civ:c.id,civ2:def.id,star:f.at,txt,bs:bseed,ap:f.str,dp:garrison});
             if(wasCap&&def.list.length){
               def.capital=def.list.slice().sort((x,y)=>pop[y]-pop[x])[0];
               def.hq=def.capital;
               ev("hq",t,{civ:def.id,star:def.capital,
-                txt:`<b>${def.short}</b> 母星失守，流亡政府迁往 ${nameOf(def.capital)}。`});
+                txt:pickL(TXL.hq(`<b>${def.short}</b>`,nameOf(def.capital)),t,def.id)});
               /* 首都陷落 → 远端据点动摇：远的、小的，先倒 */
               let fell=0, joined=0;
               for(const si of def.list.slice()){
@@ -1822,7 +1816,7 @@ function simulate(seed,nCivs,interventions){
             if(def.list.length===0){
               def.alive=false; def.deadAt=t;
               ev("die",t,{civ:def.id,star:f.at,
-                txt:`<b>${def.short}</b> 灭亡。最后一条信号来自 ${nameOf(f.at)}。`});
+                txt:pickL(TXL.die(`<b>${def.short}</b>`,nameOf(f.at)),t,def.id)});
               inherit(def,t);
               for(let k=0;k<MAXCIV;k++) if(k!==c.id){
                 const x2=Math.min(k,c.id), y2=Math.max(k,c.id);
@@ -1933,12 +1927,13 @@ function simulate(seed,nCivs,interventions){
       c.wary=0;
       let lost=0;
       for(const si of c.list) if(si!==c.capital&&cutT[si]>0) lost++;
+      const bigCrash=lost>=3;
       if(!c.n||c.n===0){
         c.alive=false; c.deadAt=t;
         ev("die",t,{civ:c.id,star:c.capital,
           txt:`<b>${c.short}</b> 在内乱里散架了。没有人记得最后一个政府叫什么。`});
         inherit(c,t);
-      }else if(lost>0){
+      }else if(bigCrash){
         ev("cut",t,{civ:c.id,star:c.capital,
           txt:`<b>${c.short}</b> 大崩溃。${lost} 处据点失去联络，朝廷的命令到不了那么远。`});
       }
@@ -1975,15 +1970,91 @@ function simulate(seed,nCivs,interventions){
   return {uni:g,civs:final,histOwner,histMeta,histPop,histWars,histFleets,histHold,events,seed,N:nCivs,archIdx,wasOwnedFinal:Array.from(wasOwned),ticks:endT,unified:endT<TICK_LIMIT||uniStreak>=6,ascended,ascendT,eligibleYears};
 }
 
+  /* 编年史文本库。原则：具体名词、数字、来源；不解释意义；长短不齐 */
+const pickL=(arr,t,k)=>{
+    let h=(Math.imul((t|0)+7,374761393)+Math.imul((k|0)+13,668265263))|0;
+    h=(h^(h>>>13))*1274126177|0; h^=h>>>16;
+    return arr[(h>>>0)%arr.length];
+  };
+const TXL={
+    battle:(A,B,S,P,loss)=>[
+      `${S} 易手。${B} 的两个营撤出，第三个没接到命令。`,
+      `${S} 陷落。${A} 从港口方向进城，巷战打了九天。`,
+      `${B} 丢掉 ${S}。当地电台最后一句是「我们还在」。`,
+      `${A} 的战报：${S} 已肃清。伤亡一栏写着「待统计」。`,
+      `${S} 换旗。${B} 的守将下落不明，${loss} 万人往内陆去了。`,
+      `${S}。${B} 的第三道防线在黎明前塌了。`,
+      `公告说 ${S} 是「战略转进」。${B} 的阵亡名单有 ${loss} 万人。`,
+      `${S} 打下来了。${A} 的代价是三成舰队，这条没写进公告。`
+    ],
+    cut:(A,F,L,n)=>n<=1?[
+      `${A} 的 ${F} 与母星失去联络。`,
+      `${F} 不再回话。${A} 的档案里只写了一句「待恢复」。`,
+      `${F} 的最后一班补给船没有来。`,
+      `${A} 最后一次收到 ${F} 的消息，是「粮食够，等命令」。`
+    ]:[
+      `${A} 的 ${n} 处据点与母星失去联络。最后一班补给船是几年前的。`,
+      `${F} 到 ${L}，${A} 有 ${n} 处不再回话。`,
+      `${A} 的驿路断了。${F} 收到的最后一条命令是「自行处置」。`,
+      `${F} 的守军问过一次补给什么时候到。没有回音。`,
+      `${A} 的 ${n} 处据点失联。档案里只写了一句「待恢复」。`
+    ],
+    join:(A,B,S,yrs)=>[
+      `${S} 断了 ${yrs} 年，最后挂到 ${B} 名下。城头换了旗，人没换。`,
+      `${S} 的议会投票加入 ${B}。票数 41 比 9。`,
+      `${S} 不再向 ${A} 缴税。它现在听 ${B} 的。`,
+      `${B} 接管了 ${S}。没有开一枪——${A} 已经很多年没派人来了。`
+    ],
+    war:(A,B)=>[
+      `${A} 对 ${B} 宣战。`,
+      `${A} 的议会通过战争授权，目标：${B}。`,
+      `没有宣战书。${A} 的舰队直接越过了边界。`,
+      `${A} 和 ${B} 之间最后一条航线关闭。三周后，第一艘军舰出现。`,
+      `${A} 的广播说这是「预防性行动」，${B} 的广播说这是入侵。`
+    ],
+    peace:(A,B,dur)=>[
+      `${A} 与 ${B} 停战。双方都没有赢。`,
+      `${A} 与 ${B} 停火，边界回到几百年前的样子。`,
+      `打了 ${dur} 年，${A} 和 ${B} 都打不动了。停火线画在原来的地方。`,
+      `${A} 撤回舰队。${B} 没有追。两边都缺人。`,
+      `停战协定第 1 条：恢复战前边界。第 2 条：互不追究。第 3 条没有公开。`
+    ],
+    die:(A,S)=>[
+      `${A} 灭亡。最后一条信号来自 ${S}。`,
+      `${A} 没了。最后一座城在 ${S}，断电之后没人再发出过消息。`,
+      `${A} 的最后一份公报：「本政府已无法履行职责。」`,
+      `${S} 失守之后，${A} 再没出现在任何一份名单上。`
+    ],
+    hq:(A,S)=>[
+      `${A} 母星失守，流亡政府迁往 ${S}。`,
+      `${A} 把首都搬到 ${S}。档案装了 400 箱，路上丢了 40 箱。`,
+      `${A} 的政府撤到 ${S}。留在母星的人等了两天，没等到船。`
+    ],
+    abandon:(A,S,yrs)=>[
+      `${S} 没有人再来了。最后一批人是在第 ${yrs} 年走的。`,
+      `${S} 废弃。中继器还在按旧频率发报，内容是三十年前的天气。`,
+      `${S} 空了。撤离命令是 ${A} 发的，签发人后来失踪了。`,
+      `${S} 的最后一户人家在 ${yrs} 年后搬走。房子没拆。`
+    ],
+    secede:(A,S,yrs)=>[
+      `${S} 宣布脱离 ${A}。这是补给线断掉的第 ${yrs} 年。`,
+      `${S} 独立。新政府的第一份公告只有两行。`,
+      `${S} 不再承认 ${A}。它的第一支舰队是从旧港口里拖出来的。`
+    ],
+    col:(A,N,kind,mile,n)=>[
+      `${A} 在 ${N} 设${kind}${mile?`，第 ${n} 站`:""}。`,
+      `${N} 升起 ${A} 的旗。第一件事是挖井。`,
+      `${A} 往 ${N} 送了第一批人：一百二十户。`,
+      `${N} 登记为 ${A} 的${kind}。三间房，一台中继器。`
+    ]
+};
 function declareWar(a,b,t,ev,rel,atWar,warStart,civs,rng){
   if(a===b) return;
   const x=Math.min(a,b),y=Math.max(a,b);
   if(atWar[x][y]) return;
   atWar[x][y]=1; warStart[x][y]=t; rel[x][y]=0.05;
-  const tv=[`<b>${civs[a].short}</b> 对 <b>${civs[b].short}</b> 宣战。`,
-            `<b>${civs[a].short}</b> 的议会以压倒多数通过战争授权，目标：<b>${civs[b].short}</b>。`,
-            `没有宣战书。<b>${civs[a].short}</b> 的舰队直接越过了边界。`];
-  ev("war",t,{civ:a,civ2:b,txt:tv[Math.floor(rng()*3)]});
+  ev("war",t,{civ:a,civ2:b,
+    txt:pickL(TXL.war(`<b>${civs[a].short}</b>`,`<b>${civs[b].short}</b>`),t,a*31+b)});
 }
 
 /* ══════════════════════════════════════════════════════════════════
