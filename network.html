@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>星图 · 推演台 v0.9.12</title>
-<!-- v0.9.12 · 2026-12-10 · 基线 archive/network-v0.9.11-2-2026-12-10.html -->
+<title>星图 · 推演台 v0.9.12-1</title>
+<!-- v0.9.12-1 · 2026-12-10 · 基线 archive/network-v0.9.12-2026-12-10.html -->
 <style>
   :root{
     --ink:#e6ecf6;
@@ -1119,7 +1119,7 @@ function simulate(seed,nCivs,interventions){
   let ivTick=-1;
   const ev=(k,t,d)=>{ d.k=k; d.t=t; if(t===ivTick) d.iv=1; events.push(d); };
   const stamp=()=>{
-    histMeta.push(civs.map(c=>({line:c.line,color:c.color,alive:c.alive,tech:c.tech,n:c.n,pop:c.pop,wars:c.wars,cap:c.capital})));
+    histMeta.push(civs.map(c=>({line:c.line,color:c.color,nm:c.short,alive:c.alive,tech:c.tech,n:c.n,pop:c.pop,wars:c.wars,cap:c.capital})));
     let w=0; for(let i=0;i<MAXCIV;i++)for(let j=i+1;j<MAXCIV;j++) if(atWar[i][j]) w++;
     histWars.push(w);
   };
@@ -3607,9 +3607,9 @@ function syncUI(){
     const tech=m.tech.toFixed(1);
     const cw=m.wars||0;
     const lead=!dead&&rank===1&&r.power>0;
-    cl.push(`<div class="civ ${dead?"dead":""} ${lead?"lead":""} ${selCiv===c.id?"sel":""}" data-civ="${c.id}" title="实力 ${Math.round(r.power)}" style="--c:${c.color}">
+    cl.push(`<div class="civ ${dead?"dead":""} ${lead?"lead":""} ${selCiv===c.id?"sel":""}" data-civ="${c.id}" title="实力 ${Math.round(r.power)}" style="--c:${m.color||c.color}">
       <div class="top"><span class="rk">${dead?"–":rank}</span><span class="dot"></span>
-        <span class="nm">${c.name}</span>
+        <span class="nm">${m.nm||c.name}</span>
         <span class="st">${dead?"已灭":"存活"}</span></div>
       <div class="bar"><i style="width:${dead?clamp(n/Math.max(1,c.peak)*100,2,60):clamp(r.power/maxPower*100,2,100)}%"></i></div>
       <div class="meta"><span>${n} 站 · T${tech}</span>
