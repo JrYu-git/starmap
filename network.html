@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>星图 · 推演台 v0.9.13-3</title>
-<!-- v0.9.13-3 · 2026-12-10 · 基线 archive/network-v0.9.13-2-2026-12-10.html -->
+<title>星图 · 推演台 v0.9.13-4</title>
+<!-- v0.9.13-4 · 2026-12-10 · 基线 archive/network-v0.9.13-3-2026-12-10.html -->
 <style>
   :root{
     --ink:#e6ecf6;
@@ -1092,11 +1092,11 @@ function simulate(seed,nCivs,interventions){
   /* ── 母星时代 ── */
   const CROSS_TECH=2.4, CROSS_POP=3.0, PRE_END=1200, TECH_MULT=2.5;
   /* ── 长生流浪者 ── */
-  let jim={star:homes[0], since:0, lastOwner:-1, moves:0, nextMove:70+Math.floor(rng()*120), seen:0,
+  let jim={star:homes[Math.floor(rng()*homes.length)], since:0, lastOwner:-1, moves:0, nextMove:70+Math.floor(rng()*120), seen:0,
     birthT:0, mi:0, lastTxt:""};
   /* Jim 的人生：从出生到把最后一个认识他的人送走，然后才开始流浪 */
   const JIM_LIFE=[
-    {y:0,  f:(S)=>[`星历 2183，他出生在 ${S} 的下城区。那年冬天没有下雪。`,
+    {y:0,  f:(S)=>[`他出生在 ${S} 的下城区。那年冬天没有下雪。`,
                     `${S} 的一间出租屋里，一个孩子出生了。护士记错了日子。`]},
     {y:6,  f:(S)=>[`他第一次看见跨星船，是在 ${S} 的屋顶上。它很小，飞得很慢。`,
                     `他问父亲天上那条线是什么。父亲说，是别人的家。`]},
@@ -5067,7 +5067,7 @@ if(Q.get("who")){
 }
 if(Q.get("probe")){
   setTimeout(()=>{
-    $("diag").textContent=JSON.stringify({jim:sim.events.filter(e=>e.k==="jim").length,jimLast:(()=>{const a=sim.events.filter(e=>e.k==="jim");return a.length?a[a.length-1].txt.replace(/<[^>]+>/g,""):null;})(),anec:sim.events.filter(e=>e.k==="anecdote").length,cross:sim.events.filter(e=>e.k==="cross").length,crossT:(()=>{const a=sim.events.filter(e=>e.k==="cross").map(e=>e.t);return a.length?[Math.min(...a),Math.max(...a)]:[0,0];})(),col:sim.events.filter(e=>e.k==="col").length,raids:sim.events.filter(e=>e.k==="raid").length,depots:sim.events.filter(e=>e.k==="depot").length,depotLost:sim.events.filter(e=>e.k==="depot_lost").length,top:Math.max(...sim.civs.filter(c=>c.alive).map(c=>c.n),0),nodes:sim.civs.reduce((a,c)=>a+(c.alive?c.n:0),0),peace:sim.events.filter(e=>e.k==="peace").length,battles:sim.events.filter(e=>e.k==="battle").length,wars:sim.events.filter(e=>e.k==="war").length,seed:SEED,ticks:sim.ticks,unified:sim.unified,N:N_TICKS,
+    $("diag").textContent=JSON.stringify({jimBirth:sim.events.filter(e=>e.k==="jim"&&e.t<=2).map(e=>e.star),jim:sim.events.filter(e=>e.k==="jim").length,jimLast:(()=>{const a=sim.events.filter(e=>e.k==="jim");return a.length?a[a.length-1].txt.replace(/<[^>]+>/g,""):null;})(),anec:sim.events.filter(e=>e.k==="anecdote").length,cross:sim.events.filter(e=>e.k==="cross").length,crossT:(()=>{const a=sim.events.filter(e=>e.k==="cross").map(e=>e.t);return a.length?[Math.min(...a),Math.max(...a)]:[0,0];})(),col:sim.events.filter(e=>e.k==="col").length,raids:sim.events.filter(e=>e.k==="raid").length,depots:sim.events.filter(e=>e.k==="depot").length,depotLost:sim.events.filter(e=>e.k==="depot_lost").length,top:Math.max(...sim.civs.filter(c=>c.alive).map(c=>c.n),0),nodes:sim.civs.reduce((a,c)=>a+(c.alive?c.n:0),0),peace:sim.events.filter(e=>e.k==="peace").length,battles:sim.events.filter(e=>e.k==="battle").length,wars:sim.events.filter(e=>e.k==="war").length,seed:SEED,ticks:sim.ticks,unified:sim.unified,N:N_TICKS,
       alive:sim.civs.filter(c=>c.alive).length, unifyEv:sim.events.filter(e=>e.k==="unify").length,
       lastT:sim.events.length?sim.events[sim.events.length-1].t:0});
   },300);
