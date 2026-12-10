@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>星图 · 推演台 v0.9.12-1</title>
-<!-- v0.9.12-1 · 2026-12-10 · 基线 archive/network-v0.9.12-2026-12-10.html -->
+<title>星图 · 推演台 v0.9.13</title>
+<!-- v0.9.13 · 2026-12-10 · 基线 archive/network-v0.9.12-1-2026-12-10.html -->
 <style>
   :root{
     --ink:#e6ecf6;
@@ -152,6 +152,11 @@
 
   /* ---------- 编年史 ---------- */
   #chron{grid-area:1/3/4/4;display:flex;flex-direction:column;padding:12px 0 0;overflow:hidden}
+  .tabs{display:flex;gap:6px;padding:0 12px 8px}
+  .tb2{font:10px ui-monospace,monospace;letter-spacing:.08em;color:var(--dim);
+    background:none;border:1px solid var(--line);border-radius:3px;padding:3px 8px;cursor:pointer}
+  .tb2:hover{color:var(--ink);border-color:var(--line2)}
+  .tb2.on{color:#c9a227;border-color:rgba(201,162,39,.5);background:rgba(201,162,39,.08)}
   #chron .cap{padding-bottom:8px}
   #chron .cap .n{font-family:ui-monospace,monospace;letter-spacing:.08em}
   #events{overflow-y:auto;padding:0 4px 10px 14px;scrollbar-width:thin;scrollbar-color:#243044 transparent}
@@ -159,6 +164,9 @@
   #chron{-webkit-mask-image:linear-gradient(180deg,transparent 0,#000 14px,#000 calc(100% - 26px),transparent 100%);
          mask-image:linear-gradient(180deg,transparent 0,#000 14px,#000 calc(100% - 26px),transparent 100%)}
   #events::-webkit-scrollbar-thumb{background:#243044}
+  .ev.jim{border-left-color:rgba(201,162,39,.55);background:rgba(201,162,39,.045)}
+  .ev.jim .t{color:#c9a227}
+  .ev.anecdote{border-left-color:rgba(140,175,225,.10);opacity:.82}
   .ev{padding:6px 8px 7px 10px;border-left:1px solid rgba(140,175,225,.14);
     position:relative;cursor:pointer;transition:background .15s}
   .ev:hover{background:rgba(127,220,255,.055)}
@@ -388,6 +396,11 @@
 
   <div id="chron" class="panel">
     <div class="cap"><span>编年史</span><span class="n" id="evcount"></span></div>
+    <div class="tabs">
+      <button class="tb2 on" data-ft="all">全部</button>
+      <button class="tb2" data-ft="hist">编年史</button>
+      <button class="tb2" data-ft="jim">流浪者</button>
+    </div>
     <div id="events"></div>
   </div>
 
@@ -1078,6 +1091,8 @@ function simulate(seed,nCivs,interventions){
   const pendingMyth=[];
   /* ── 母星时代 ── */
   const CROSS_TECH=2.4, CROSS_POP=3.0, PRE_END=1200, TECH_MULT=2.5;
+  /* ── 长生流浪者 ── */
+  let jim={star:homes[0], since:0, lastOwner:-1, moves:0, nextMove:70+Math.floor(rng()*120), seen:0};
   const allocSlot=(year,reuse)=>{
     const YEARS=300;               // 死了以后要空一阵，不能马上就有人补上
     if(civs.length<MAXCIV) return civs.length;
@@ -2066,6 +2081,47 @@ function simulate(seed,nCivs,interventions){
       }
     }
 
+    /* ── 长生流浪者：被历史推着走 ── */
+    {
+      const j=jim;
+      const o=owner[j.star];
+      let leave=false, why="";
+      if(j.lastOwner!==-1&&o!==j.lastOwner&&o!==255){ leave=true; why=`${nameOf(j.star)} 换了旗。`; }
+      else if(j.lastOwner!==-1&&j.lastOwner!==255&&o===255){ leave=true; why=`${nameOf(j.star)} 没人了。`; }
+      if(!leave&&t>=j.nextMove){ leave=true; why=""; }
+      j.lastOwner=o;
+      if(leave){
+        const cand=[];
+        for(let i=0;i<N;i++){
+          if(i===j.star||stars[i].dead) continue;
+          const oc=owner[i];
+          if(oc===255){ if(rng()<0.18) cand.push(i); }
+          else if(pop[i]>0.4) cand.push(i);
+        }
+        if(cand.length){
+          const dest=cand[Math.floor(rng()*cand.length)];
+          if(why) ev("jim",t,{star:j.star,txt:pickL(TXL.jimLeave(nameOf(j.star),why),t,j.star)});
+          j.star=dest; j.since=t; j.moves++; j.lastOwner=owner[dest];
+          j.nextMove=t+200+Math.floor(rng()*400);
+          ev("jim",t,{star:dest,txt:pickL(TXL.jimArrive(nameOf(dest),t),t,dest)});
+        }else{ j.nextMove=t+60; }
+      }else if(t-j.since>25&&rng()<0.0022){
+        let tx=pickL(TXL.jimSmall(),t,j.star+t);
+        if(tx===j.lastTxt) tx=pickL(TXL.jimSmall(),t+7919,j.star+t+3);
+        j.lastTxt=tx;
+        ev("jim",t,{star:j.star,txt:tx});
+      }
+    }
+    /* ── 轶事：和兴亡无关的小事 ── */
+    if(rng()<0.0024){
+      const al=civs.filter(c=>c.alive&&c.n>0);
+      if(al.length){
+        const c2=al[Math.floor(rng()*al.length)];
+        const si=c2.list[Math.floor(rng()*c2.list.length)];
+        ev("anecdote",t,{civ:c2.id,star:si,txt:pickL(TXL.anecdote(c2.short),t,si)});
+      }
+    }
+
     for(let i=0;i<N;i++) if(owner[i]!==255) wasOwned[i]=1;
     for(const c of civs){
       if(!c.alive){ c.wars=0; c.n=0; for(let i=0;i<N;i++) if(owner[i]===c.id) owner[i]=255; continue; }
@@ -2180,6 +2236,27 @@ function simulate(seed,nCivs,interventions){
   }
 
   const final=civs.map(c=>({...c}));
+  /* ── Jim 的收尾：跟着这局怎么结束 ── */
+  {
+    const jt=Math.max(1,endT-1);
+    const lastCiv=civs.filter(c=>c.alive)[0];
+    if(interventions&&interventions.length>=6){
+      ev("jim",jt,{star:jim.star,
+        txt:`他在旧档案里翻到过这个。不是第一次了。每次都是同一个人在按按钮。`});
+    }
+    if(ascended>=0){
+      ev("jim",jt,{star:jim.star,
+        txt:`他抬头看见了那道线。<b>${civs[ascended].short}</b> 越过去了。他没有被带走。`});
+    }else if(endT<TICK_LIMIT||uniStreak>=6){
+      ev("jim",jt,{star:jim.star,
+        txt:`${lastCiv?`<b>${lastCiv.short}</b> `:""}宣布寰宇一统的那天，他在人群里，没有鼓掌。晚上他收拾了两个箱子。`});
+    }else{
+      ev("jim",jt,{star:jim.star,
+        txt:`船开往一个还没有名字的星系。他的记录到这里断了。`});
+    }
+    jim.seen=jim.moves;
+  }
+
   return {uni:g,civs:final,depots:depot,histOwner,histMeta,histPop,histWars,histFleets,histHold,events,seed,N:nCivs,archIdx,wasOwnedFinal:Array.from(wasOwned),ticks:endT,unified:endT<TICK_LIMIT||uniStreak>=6,ascended,ascendT,eligibleYears};
 }
 
@@ -2308,6 +2385,45 @@ const TXL={
       `${S} 宣布独立，国旗是当地一家纺织厂印的。`,
       `${S} 脱离 ${A}。新政府的第一个命令是恢复旧历。`,
       `${S} 独立后第一件事，是把 ${A} 的界碑推倒，改成公园。`
+    ],
+    jimArrive:(S,yrs)=>[
+      `他又到了一个地方。${S}。`,
+      `${S} 的码头问他从哪来。他说记不清了，这是实话。`,
+      `他在 ${S} 下船。这里比上一个地方暖和一点。`,
+      `${S}。他在城边租了个铺面，修东西，不问外面的事。`,
+      `到 ${S} 的时候是冬天。没有人接他。`
+    ],
+    jimLeave:(S,why)=>[
+      `他离开 ${S}。${why}`,
+      `${S} 待不下去了。他收拾了两个箱子。`,
+      `走的时候他没有回头。${S} 已经不是他来的那个 ${S} 了。`,
+      `${why} 他把钥匙留在门框上，走了。`
+    ],
+    jimSmall:()=>[
+      `船上的水喝了三年，有铁锈味。`,
+      `这里的人把死者的名字刻在港口的地砖上，踩过去就算记住了。`,
+      `他修好了一台旧中继器，收的钱够过一年。`,
+      `有人问他见过最远的地方是哪里。他说，这里就是。`,
+      `他学会了当地的脏话，用得比谁都顺。`,
+      `冬至那天全城停电。他记得上一次停电是在另一个星系，两百年前。`,
+      `他养了一只猫，活了十一年。他记得每一只的坟。`,
+      `他在旧货市场买了一张星图，上面的边界已经过时四十年了。`,
+      `这一年的雨下了很久。他想起一个已经不存在的国家的名字。`,
+      `他把见过的第一艘跨星船画在墙上，画得很丑。`
+    ],
+    anecdote:(A)=>[
+      `${A} 的税务官发现有一笔账对不上，差了三个铜板。他把它垫上了。`,
+      `${A} 的一份地方志记载：那年冬天没有雪，粮食却不够。`,
+      `有人在 ${A} 的边境立了一块无字碑。没有人知道是谁立的。`,
+      `${A} 的旧港口改成了市场。摊主们说这里以前停过军舰。`,
+      `${A} 的一所学校停课三个月，因为老师去打仗了。`,
+      `${A} 的档案馆失火，烧掉了七年的户籍。没有人补。`,
+      `${A} 的广播站停播了一天，第二天换了个播音员。`,
+      `${A} 的第一条铁路通车，剪彩的人后来死在了另一场战争里。`,
+      `${A} 的一户人家把祖坟迁了三次，每次都跟着边界走。`,
+      `${A} 的监狱空了一半，因为犯人都被拉去修工事了。`,
+      `${A} 的钟楼修好了，但没有人记得正确的钟点。`,
+      `${A} 的市场上出现了一种新钱，没有人承认它，但大家都在用。`
     ],
     cross:(A,S,hp,arch,fl)=>[
       `${A} 的第一艘跨星船离开 ${S}。船上 ${fl} 人，没有回来的计划。`,
@@ -3679,10 +3795,13 @@ function detailOf(e){
   return "";
 }
 
+let chronFilter=(Q.get("ft")||"all");
 function renderChronicle(){
-  if(chronicleAt===T) return;
+  if(chronicleAt===T&&!arguments[0]) return;
   chronicleAt=T;
-  const evs=sim.events.filter(e=>e.t<=T&&(selCiv<0||e.civ===selCiv||e.civ2===selCiv));
+  let evs=sim.events.filter(e=>e.t<=T&&(selCiv<0||e.civ===selCiv||e.civ2===selCiv));
+  if(chronFilter==="jim") evs=evs.filter(e=>e.k==="jim");
+  else if(chronFilter==="hist") evs=evs.filter(e=>e.k!=="jim");
   const shown=mergeEvents(evs);
   const list=shown.slice(-140).reverse();
   const rows=list.map(e=>{
@@ -3701,7 +3820,7 @@ function renderChronicle(){
     }
     const ev=e.items?e.items[0]:e;
     const rk=rankOf(ev);
-    const cls={war:"war",battle:"war",contact:"contact",die:"die",era:"era",dissolve:"die",collapse:"war",break:"war",join:"contact",cut:"contact",civil:"war",reform:"era",coup:"war",depot:"era",depot_lost:"war",raid:"war",cross:"era"}[ev.k]||"";
+    const cls={war:"war",battle:"war",contact:"contact",die:"die",era:"era",dissolve:"die",collapse:"war",break:"war",join:"contact",cut:"contact",civil:"war",reform:"era",coup:"war",depot:"era",depot_lost:"war",raid:"war",cross:"era",jim:"jim",anecdote:"anecdote"}[ev.k]||"";
     const big=rk===1?"major":"";
     const iv=ev.iv?"iv":"";
     const sub=(rk===1)?detailOf(ev):"";
@@ -3711,7 +3830,15 @@ function renderChronicle(){
   });
   const hint=evs.length<5?`<div class="ev"><div class="t" style="color:#4d5c72;line-height:1.9">把时间轴往右拖，或者按 ▶。<br>拖拽旋转、滚轮推近、指哪看哪，点一下打开档案。<br>觉得转晕就切「俯视」。</div></div>`:"";
   $("events").innerHTML=(rows.join("")||`<div class="ev"><div class="t" style="color:#4d5c72">还没有发生什么。</div></div>`)+hint;
-  $("evcount").textContent=`${evs.length} 条 · 显示 ${shown.length}`;
+  document.querySelectorAll(".tb2").forEach(btn=>{
+  btn.onclick=()=>{
+    document.querySelectorAll(".tb2").forEach(b=>b.classList.remove("on"));
+    btn.classList.add("on");
+    chronFilter=btn.dataset.ft;
+    chronicleAt=-1; renderChronicle();
+  };
+});
+$("evcount").textContent=`${evs.length} 条 · 显示 ${shown.length}`;
 }
 
 $("events").addEventListener("click",e=>{
@@ -4860,7 +4987,7 @@ if(Q.get("who")){
 }
 if(Q.get("probe")){
   setTimeout(()=>{
-    $("diag").textContent=JSON.stringify({cross:sim.events.filter(e=>e.k==="cross").length,crossT:(()=>{const a=sim.events.filter(e=>e.k==="cross").map(e=>e.t);return a.length?[Math.min(...a),Math.max(...a)]:[0,0];})(),col:sim.events.filter(e=>e.k==="col").length,raids:sim.events.filter(e=>e.k==="raid").length,depots:sim.events.filter(e=>e.k==="depot").length,depotLost:sim.events.filter(e=>e.k==="depot_lost").length,top:Math.max(...sim.civs.filter(c=>c.alive).map(c=>c.n),0),nodes:sim.civs.reduce((a,c)=>a+(c.alive?c.n:0),0),peace:sim.events.filter(e=>e.k==="peace").length,battles:sim.events.filter(e=>e.k==="battle").length,wars:sim.events.filter(e=>e.k==="war").length,seed:SEED,ticks:sim.ticks,unified:sim.unified,N:N_TICKS,
+    $("diag").textContent=JSON.stringify({jim:sim.events.filter(e=>e.k==="jim").length,jimLast:(()=>{const a=sim.events.filter(e=>e.k==="jim");return a.length?a[a.length-1].txt.replace(/<[^>]+>/g,""):null;})(),anec:sim.events.filter(e=>e.k==="anecdote").length,cross:sim.events.filter(e=>e.k==="cross").length,crossT:(()=>{const a=sim.events.filter(e=>e.k==="cross").map(e=>e.t);return a.length?[Math.min(...a),Math.max(...a)]:[0,0];})(),col:sim.events.filter(e=>e.k==="col").length,raids:sim.events.filter(e=>e.k==="raid").length,depots:sim.events.filter(e=>e.k==="depot").length,depotLost:sim.events.filter(e=>e.k==="depot_lost").length,top:Math.max(...sim.civs.filter(c=>c.alive).map(c=>c.n),0),nodes:sim.civs.reduce((a,c)=>a+(c.alive?c.n:0),0),peace:sim.events.filter(e=>e.k==="peace").length,battles:sim.events.filter(e=>e.k==="battle").length,wars:sim.events.filter(e=>e.k==="war").length,seed:SEED,ticks:sim.ticks,unified:sim.unified,N:N_TICKS,
       alive:sim.civs.filter(c=>c.alive).length, unifyEv:sim.events.filter(e=>e.k==="unify").length,
       lastT:sim.events.length?sim.events[sim.events.length-1].t:0});
   },300);
