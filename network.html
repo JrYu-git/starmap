@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>星图 · 推演台 v0.9.14-1</title>
-<!-- v0.9.14-1 · 2026-12-10 · 基线 archive/network-v0.9.14-2026-12-10.html -->
+<title>星图 · 推演台 v0.9.14-2</title>
+<!-- v0.9.14-2 · 2026-12-10 · 基线 archive/network-v0.9.14-1-2026-12-10.html -->
 <style>
   :root{
     --ink:#e6ecf6;
@@ -3843,7 +3843,7 @@ function civCol(id){
   const c=civNow(id);
   return c&&c.color?c.color:"#8fa3b8";
 }
-let uiHeavyAt=0;
+let uiHeavyAt=0, uiListAt=0;
 function syncUI(){
   const yr=yearOf(T);
   $("year").textContent=yr;
@@ -3892,14 +3892,22 @@ function syncUI(){
   const heavy=nowMs-uiHeavyAt>220;
   const overList=$("civs").matches(":hover");
   const overLog=$("chron").matches(":hover");
-  if(heavy&&!overList){
+  /* 鼠标停在列表上时降频刷新（不是不刷新）——否则数字会冻结在几千年以前 */
+  const canList=!overList||(nowMs-(uiListAt||0)>1000);
+  if(heavy&&canList){
     $("civs").innerHTML=cl.join("");
     $("civcount").textContent=`${alive} / ${meta.length}`;
+    uiListAt=nowMs;
   }
   if(heavy) uiHeavyAt=nowMs;
 
-  // 编年史
-  if(heavy&&!overLog) renderChronicle();
+  // 编年史：鼠标停在上头也要更新（原来跳过，导致时间走了几千年、事件还停在原处）
+  if(heavy){
+    const box=$("events"), st=box.scrollTop;
+    chronicleAt=-1;
+    renderChronicle();
+    box.scrollTop=st;
+  }
 
   // 时间
   $("scrub").value=T;
