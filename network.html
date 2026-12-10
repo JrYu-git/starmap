@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>星图 · 推演台 v0.9.13-4</title>
-<!-- v0.9.13-4 · 2026-12-10 · 基线 archive/network-v0.9.13-3-2026-12-10.html -->
+<title>星图 · 推演台 v0.9.13-5</title>
+<!-- v0.9.13-5 · 2026-12-10 · 基线 archive/network-v0.9.13-4-2026-12-10.html -->
 <style>
   :root{
     --ink:#e6ecf6;
@@ -1092,8 +1092,8 @@ function simulate(seed,nCivs,interventions){
   /* ── 母星时代 ── */
   const CROSS_TECH=2.4, CROSS_POP=3.0, PRE_END=1200, TECH_MULT=2.5;
   /* ── 长生流浪者 ── */
-  let jim={star:homes[Math.floor(rng()*homes.length)], since:0, lastOwner:-1, moves:0, nextMove:70+Math.floor(rng()*120), seen:0,
-    birthT:0, mi:0, lastTxt:""};
+  let jim={star:-1, born:false, since:0, lastOwner:-1, moves:0, nextMove:70+Math.floor(rng()*120), seen:0,
+    birthT:Math.floor(rng()*1200), mi:0, lastTxt:""};
   /* Jim 的人生：从出生到把最后一个认识他的人送走，然后才开始流浪 */
   const JIM_LIFE=[
     {y:0,  f:(S)=>[`他出生在 ${S} 的下城区。那年冬天没有下雪。`,
@@ -2123,6 +2123,14 @@ function simulate(seed,nCivs,interventions){
     /* ── 长生流浪者：先过完一辈子，再开始流浪 ── */
     {
       const j=jim;
+      if(!j.born&&t>=j.birthT){
+        const cand=[];
+        for(let i=0;i<N;i++) if(owner[i]!==255&&pop[i]>0.3) cand.push(i);
+        j.star=cand.length?cand[Math.floor(rng()*cand.length)]:homes[0];
+        j.born=true; j.since=t; j.mi=0; j.lastOwner=owner[j.star];
+        j.nextMove=t+200+Math.floor(rng()*400);
+      }
+      if(j.born){
       while(j.mi<JIM_LIFE.length&&t>=j.birthT+JIM_LIFE[j.mi].y){
         const ms=JIM_LIFE[j.mi];
         ev("jim",t,{star:j.star,txt:pickL(ms.f(nameOf(j.star)),t,j.mi+11)});
@@ -2179,6 +2187,7 @@ function simulate(seed,nCivs,interventions){
         j.lastTxt=tx;
         ev("jim",t,{star:j.star,txt:tx});
       }
+    }
     }
     /* ── 轶事：和兴亡无关的小事 ── */
     if(rng()<0.0024){
@@ -5067,7 +5076,7 @@ if(Q.get("who")){
 }
 if(Q.get("probe")){
   setTimeout(()=>{
-    $("diag").textContent=JSON.stringify({jimBirth:sim.events.filter(e=>e.k==="jim"&&e.t<=2).map(e=>e.star),jim:sim.events.filter(e=>e.k==="jim").length,jimLast:(()=>{const a=sim.events.filter(e=>e.k==="jim");return a.length?a[a.length-1].txt.replace(/<[^>]+>/g,""):null;})(),anec:sim.events.filter(e=>e.k==="anecdote").length,cross:sim.events.filter(e=>e.k==="cross").length,crossT:(()=>{const a=sim.events.filter(e=>e.k==="cross").map(e=>e.t);return a.length?[Math.min(...a),Math.max(...a)]:[0,0];})(),col:sim.events.filter(e=>e.k==="col").length,raids:sim.events.filter(e=>e.k==="raid").length,depots:sim.events.filter(e=>e.k==="depot").length,depotLost:sim.events.filter(e=>e.k==="depot_lost").length,top:Math.max(...sim.civs.filter(c=>c.alive).map(c=>c.n),0),nodes:sim.civs.reduce((a,c)=>a+(c.alive?c.n:0),0),peace:sim.events.filter(e=>e.k==="peace").length,battles:sim.events.filter(e=>e.k==="battle").length,wars:sim.events.filter(e=>e.k==="war").length,seed:SEED,ticks:sim.ticks,unified:sim.unified,N:N_TICKS,
+    $("diag").textContent=JSON.stringify({jimBirth:(()=>{const a=sim.events.filter(e=>e.k==="jim");return a.length?{t:a[0].t,star:a[0].star}:null;})(),jim:sim.events.filter(e=>e.k==="jim").length,jimLast:(()=>{const a=sim.events.filter(e=>e.k==="jim");return a.length?a[a.length-1].txt.replace(/<[^>]+>/g,""):null;})(),anec:sim.events.filter(e=>e.k==="anecdote").length,cross:sim.events.filter(e=>e.k==="cross").length,crossT:(()=>{const a=sim.events.filter(e=>e.k==="cross").map(e=>e.t);return a.length?[Math.min(...a),Math.max(...a)]:[0,0];})(),col:sim.events.filter(e=>e.k==="col").length,raids:sim.events.filter(e=>e.k==="raid").length,depots:sim.events.filter(e=>e.k==="depot").length,depotLost:sim.events.filter(e=>e.k==="depot_lost").length,top:Math.max(...sim.civs.filter(c=>c.alive).map(c=>c.n),0),nodes:sim.civs.reduce((a,c)=>a+(c.alive?c.n:0),0),peace:sim.events.filter(e=>e.k==="peace").length,battles:sim.events.filter(e=>e.k==="battle").length,wars:sim.events.filter(e=>e.k==="war").length,seed:SEED,ticks:sim.ticks,unified:sim.unified,N:N_TICKS,
       alive:sim.civs.filter(c=>c.alive).length, unifyEv:sim.events.filter(e=>e.k==="unify").length,
       lastT:sim.events.length?sim.events[sim.events.length-1].t:0});
   },300);
