@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>星图 · 推演台 v0.9.13-2</title>
-<!-- v0.9.13-2 · 2026-12-10 · 基线 archive/network-v0.9.13-1-2026-12-10.html -->
+<title>星图 · 推演台 v0.9.13-3</title>
+<!-- v0.9.13-3 · 2026-12-10 · 基线 archive/network-v0.9.13-2-2026-12-10.html -->
 <style>
   :root{
     --ink:#e6ecf6;
@@ -1166,7 +1166,12 @@ function simulate(seed,nCivs,interventions){
   const events=[];
   const histOwner=[], histMeta=[], histPop=[], histWars=[], histFleets=[], histHold=[];
   let ivTick=-1;
-  const ev=(k,t,d)=>{ d.k=k; d.t=t; if(t===ivTick) d.iv=1; events.push(d); };
+  const JIM_NEWS={unify:1,ascend:1,nova:1,die:1,civil:1,plague:1,hq:1,depot_lost:1};
+  let jimNews=[];
+  const ev=(k,t,d)=>{
+    d.k=k; d.t=t; if(t===ivTick) d.iv=1; events.push(d);
+    if(JIM_NEWS[k]){ jimNews.push({k,t,star:d.star,civ:d.civ,civ2:d.civ2}); if(jimNews.length>240) jimNews.shift(); }
+  };
   const stamp=()=>{
     histMeta.push(civs.map(c=>({line:c.line,color:c.color,nm:c.short,alive:c.alive,tech:c.tech,n:c.n,pop:c.pop,wars:c.wars,cap:c.capital})));
     let w=0; for(let i=0;i<MAXCIV;i++)for(let j=i+1;j<MAXCIV;j++) if(atWar[i][j]) w++;
@@ -2146,6 +2151,28 @@ function simulate(seed,nCivs,interventions){
           j.nextMove=t+200+Math.floor(rng()*400);
           ev("jim",t,{star:dest,txt:pickL(TXL.jimArrive(nameOf(dest),t),t,dest)});
         }else{ j.nextMove=t+60; }
+      }else if(j.mi>=4&&t-(j.lastHear||0)>45&&rng()<0.12&&jimNews.length){
+        /* 他听到最近几年的大事——远近决定消息有多残缺 */
+        let pick=null;
+        for(let k=jimNews.length-1;k>=0;k--){
+          const nx=jimNews[k];
+          if(nx.used) continue;
+          if(t-nx.t>14) { nx.used=true; continue; }
+          if(rng()<0.5){ pick=nx; break; }
+        }
+        if(pick){
+          pick.used=true;
+          const A=pick.civ>=0&&civs[pick.civ]?civs[pick.civ].short:"那边";
+          const what={
+            unify:"有人把整张星图统一了",ascend:"有人跨过了那道线",
+            nova:"一颗恒星塌了",die:`${A} 没了`,
+            civil:`${A} 自己打了起来`,plague:`${A} 那边在闹病`,
+            hq:`${A} 的首都丢了`,depot_lost:`${A} 的补给线被掐断了`
+          }[pick.k]||"出了大事";
+          const far=pick.star==null?true:(g.dist[j.star*N+pick.star]>14);
+          j.lastHear=t;
+          ev("jim",t,{star:j.star,txt:pickL(TXL.hear(A,what,far),t,j.star+t)});
+        }
       }else if(t-j.since>25&&rng()<0.0022){
         let tx=pickL(TXL.jimSmall(),t,j.star+t);
         if(tx===j.lastTxt) tx=pickL(TXL.jimSmall(),t+7919,j.star+t+3);
@@ -2451,6 +2478,18 @@ const TXL={
       `他在旧货市场买了一张星图，上面的边界已经过时四十年了。`,
       `这一年的雨下了很久。他想起一个已经不存在的国家的名字。`,
       `他把见过的第一艘跨星船画在墙上，画得很丑。`
+    ],
+    hear:(A,what,far)=>far?[
+      `他听到一个说法：${what}。讲的人自己也不确定。`,
+      `酒馆里有人提起 ${A}，说那边出了大事。没人知道细节，但都说得像真的。`,
+      `一份过期的旧报纸上，角落里有一行字：${what}。`,
+      `有逃难的人到了这里，说 ${what}。他要了一碗汤，讲了一整夜。`,
+      `他梦见了 ${A}。醒来以后，广播里正在说同样的事。`
+    ]:[
+      `广播里念了一串名字，最后说：${what}。他在洗碗，没有抬头。`,
+      `隔壁的人跑来说，${what}。他正在修一台泵，说要等手上的活干完。`,
+      `消息传来的时候，整条街都站到了门外。${what}。`,
+      `${what}。这天晚上他没有出门，坐在窗边听港口的声音。`
     ],
     anecdote:(A)=>[
       `${A} 的税务官发现有一笔账对不上，差了三个铜板。他把它垫上了。`,
