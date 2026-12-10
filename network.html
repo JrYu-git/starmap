@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>星图 · 推演台 v0.9.13</title>
-<!-- v0.9.13 · 2026-12-10 · 基线 archive/network-v0.9.12-1-2026-12-10.html -->
+<title>星图 · 推演台 v0.9.13-1</title>
+<!-- v0.9.13-1 · 2026-12-10 · 基线 archive/network-v0.9.13-2026-12-10.html -->
 <style>
   :root{
     --ink:#e6ecf6;
@@ -1092,7 +1092,41 @@ function simulate(seed,nCivs,interventions){
   /* ── 母星时代 ── */
   const CROSS_TECH=2.4, CROSS_POP=3.0, PRE_END=1200, TECH_MULT=2.5;
   /* ── 长生流浪者 ── */
-  let jim={star:homes[0], since:0, lastOwner:-1, moves:0, nextMove:70+Math.floor(rng()*120), seen:0};
+  let jim={star:homes[0], since:0, lastOwner:-1, moves:0, nextMove:70+Math.floor(rng()*120), seen:0,
+    birthT:0, mi:0, lastTxt:""};
+  /* Jim 的人生：从出生到把最后一个认识他的人送走，然后才开始流浪 */
+  const JIM_LIFE=[
+    {y:0,  f:(S)=>[`星历 2183，他出生在 ${S} 的下城区。那年冬天没有下雪。`,
+                    `${S} 的一间出租屋里，一个孩子出生了。护士记错了日子。`]},
+    {y:6,  f:(S)=>[`他第一次看见跨星船，是在 ${S} 的屋顶上。它很小，飞得很慢。`,
+                    `他问父亲天上那条线是什么。父亲说，是别人的家。`]},
+    {y:13, f:(S)=>[`他跟着邻居学修东西。师傅说，手稳的人饿不死。`,
+                    `他在 ${S} 的旧货市场当学徒，一天三顿饭，没有工钱。`]},
+    {y:19, f:(S)=>[`他在 ${S} 的夜市认识了一个人。她数钱的时候会抿嘴。`,
+                    `他第一次喜欢上一个人，什么也没说。`]},
+    {y:24, f:(S)=>[`他们搬进了一间有窗的房子。窗外的港口整夜亮着。`,
+                    `婚宴摆了四桌。他喝多了，被抬回去。`]},
+    {y:27, f:(S)=>[`第一个孩子出生。他学着抱，抱得很僵。`,
+                    `女儿出生那天，${S} 的供水修好了。他记成了两件喜事。`]},
+    {y:33, f:(S)=>[`第二个孩子出生。那年 ${S} 的粮价涨了三成。`,
+                    `儿子出生的时候，他正在外面修一台泵。`]},
+    {y:41, f:(S)=>[`父亲死了。葬礼很简单，来了十一个人。`,
+                    `父亲死在一场小病里。医生说，这个年纪，没办法。`]},
+    {y:47, f:(S)=>[`母亲死了。她最后认不出他了。`,
+                    `母亲走得很安静，像终于放下了什么事。`]},
+    {y:58, f:(S)=>[`女儿老了。他看着她的头发变白，什么也没说。`,
+                    `他开始记不住年份。他把重要的日子刻在桌沿上。`]},
+    {y:64, f:(S)=>[`伴侣死了。他在墓前坐到天亮。`,
+                    `她把戒指留给了他。他戴在小指上。`]},
+    {y:74, f:(S)=>[`女儿死了。他比自己的孩子活得久。`,
+                    `他给女儿送葬。站在他旁边的，是女儿的孙子。`]},
+    {y:83, f:(S)=>[`儿子死了。最后一个叫他名字的人也没了。`,
+                    `葬礼上没有人认出他。他被当成远房亲戚。`]},
+    {y:88, f:(S)=>[`他发现自己不会老了。这件事他没有告诉任何人。`,
+                    `他把家里所有的照片收进一个箱子，锁上。`]},
+    {y:92, f:(S)=>[`他离开 ${S}。钥匙留在门框上。`,
+                    `走的那天没有人送他。他在城外回头看了一眼。`]}
+  ];
   const allocSlot=(year,reuse)=>{
     const YEARS=300;               // 死了以后要空一阵，不能马上就有人补上
     if(civs.length<MAXCIV) return civs.length;
@@ -2081,14 +2115,21 @@ function simulate(seed,nCivs,interventions){
       }
     }
 
-    /* ── 长生流浪者：被历史推着走 ── */
+    /* ── 长生流浪者：先过完一辈子，再开始流浪 ── */
     {
       const j=jim;
+      while(j.mi<JIM_LIFE.length&&t>=j.birthT+JIM_LIFE[j.mi].y){
+        const ms=JIM_LIFE[j.mi];
+        ev("jim",t,{star:j.star,txt:pickL(ms.f(nameOf(j.star)),t,j.mi+11)});
+        j.mi++;
+        if(j.mi>=JIM_LIFE.length) j.nextMove=t+30+Math.floor(rng()*40);
+        continue;
+      }
       const o=owner[j.star];
       let leave=false, why="";
       if(j.lastOwner!==-1&&o!==j.lastOwner&&o!==255){ leave=true; why=`${nameOf(j.star)} 换了旗。`; }
       else if(j.lastOwner!==-1&&j.lastOwner!==255&&o===255){ leave=true; why=`${nameOf(j.star)} 没人了。`; }
-      if(!leave&&t>=j.nextMove){ leave=true; why=""; }
+      if(!leave&&j.mi>=JIM_LIFE.length&&t>=j.nextMove){ leave=true; why=""; }
       j.lastOwner=o;
       if(leave){
         const cand=[];
