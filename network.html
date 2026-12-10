@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>星图 · 推演台 v0.9.11-2</title>
-<!-- v0.9.11-2 · 2026-12-10 · 基线 archive/network-v0.9.11-1-2026-12-09.html -->
+<title>星图 · 推演台 v0.9.12</title>
+<!-- v0.9.12 · 2026-12-10 · 基线 archive/network-v0.9.11-2-2026-12-10.html -->
 <style>
   :root{
     --ink:#e6ecf6;
@@ -789,7 +789,7 @@ const yearOf=t=>Y0+t*YPT;
 /* 先判定，再演出：胜负和战损在这里就定死了 */
 function verdictOf(aPow,dPow){
   /* 投到"舰数"空间再比：舰队是集中起来的力量，守军摊在整颗行星上 */
-  const AB=1.22, TH=0.48;                 // 攻方略占便宜：主动权和集中兵力
+  const AB=1.26, TH=0.48;                 // 攻方略占便宜：主动权和集中兵力
   const A=(2+Math.max(0,aPow)/1.6)*AB, D=2+Math.max(0,dPow)/1.6;
   const ratio=A/(A+D);                    // 攻方份额
   const win=ratio>TH?1:-1;
@@ -1042,6 +1042,7 @@ function simulate(seed,nCivs,interventions){
     const nmSel=(a.alts&&rng()<0.62)?a.alts[Math.floor(rng()*a.alts.length)]:[a.name,a.short];
     civs.push({id:i,name:nmSel[0],short:nmSel[1],base:stripPol(nmSel[1]),
       gov:IDEO[archIdx[i]][0],creed:IDEO[archIdx[i]][1],color:a.color,arch:a,line:++lineSeq,
+      crossed:archIdx[i]===5,crossT:archIdx[i]===5?0:-1,
       tech:1+rng()*0.3,exp:a.exp*(0.85+rng()*0.3),aggr:a.aggr*(0.85+rng()*0.3),
       list:[si],capital:si,hq:si,n:1,pop:1,alive:true,wars:0,wary:0,peak:1,founded:0,deadAt:-1,
       fleets:[{at:si,mov:null,str:1.3}]});
@@ -1075,6 +1076,8 @@ function simulate(seed,nCivs,interventions){
 
   const rel=[],met=[],atWar=[],warStart=[],warFlip=[],warStreak=[],warBreakBy=[],warBreakT=[],civilPair=[];
   const pendingMyth=[];
+  /* ── 母星时代 ── */
+  const CROSS_TECH=2.4, CROSS_POP=3.0, PRE_END=1200, TECH_MULT=2.5;
   const allocSlot=(year,reuse)=>{
     const YEARS=300;               // 死了以后要空一阵，不能马上就有人补上
     if(civs.length<MAXCIV) return civs.length;
@@ -1220,6 +1223,7 @@ function simulate(seed,nCivs,interventions){
     const ngov=kind==="rebel"?((pg+3)%6):pg;
     const ncreed=kind==="rebel"?((pc+1+Math.floor(rng()*2))%6):pc;
     civs[id]={id,name:nm,short:nm,base:stripPol(nm),gov:ngov,creed:ncreed,color:pickColor(),line:++lineSeq,arch:base.arch,
+      crossed:parent?!!parent.crossed:false, crossT:parent?(parent.crossT||-1):-1,
       tech:Math.max(1,base.tech*(0.72+rng()*0.18)),
       exp:clamp(base.exp*(0.75+rng()*0.55),0.2,1),
       aggr:clamp(base.aggr*0.7+0.28+rng()*0.3,0,1),
@@ -1334,6 +1338,7 @@ function simulate(seed,nCivs,interventions){
         if(id<MAXCIV){
           civs[id]={id,name:a.name,short:a.short,base:stripPol(a.short),
             gov:Math.floor(rng()*6),creed:Math.floor(rng()*6),color:a.color,line:++lineSeq,arch:a,
+            crossed:true,crossT:t,
             tech:Math.max(1.2,civs.reduce((m,c)=>Math.max(m,c.tech),0)*0.55),
             exp:a.exp,aggr:a.aggr,list:[iv.star],capital:iv.star,hq:iv.star,n:1,pop:0.6,
             alive:true,wars:0,wary:0,peak:1,founded:t,deadAt:-1,
@@ -1588,7 +1593,18 @@ function simulate(seed,nCivs,interventions){
         ev("calm",t,{civ:c.id,star:c.capital,
           txt:`<b>${c.short}</b> 的主战派下台了。档案里那二十年只留下一句「当时没人反对」。`});
       }
-      c.tech=Math.min(12,c.tech+c.arch.tech*0.0021*(0.7+0.10*Math.sqrt(c.n))*(1-c.tech/13.2));
+      c.tech=Math.min(12,c.tech+c.arch.tech*0.0021*(c.crossed?1:TECH_MULT)*(0.7+0.10*Math.sqrt(c.n))*(1-c.tech/13.2));
+      /* 第一次跨星 */
+      if(!c.crossed){
+        const hp=pop[c.capital]||0;
+        const need=CROSS_TECH+(1.15-(c.arch.tech||1))*1.4;   // 技术底子差的要更久
+        if(t>=PRE_END||(c.tech>=need&&hp>=CROSS_POP&&rng()<0.035)){
+          c.crossed=true; c.crossT=t;
+          const fl=c.fleets&&c.fleets[0]?Math.round(300+hp*180+Math.floor(rng()*4)*50):300;
+          ev("cross",t,{civ:c.id,star:c.capital,
+            txt:pickL(TXL.cross(c.short,nameOf(c.capital),hp,c.arch.name,fl),t,c.id)});
+        }
+      }
       const range=Math.max(2,3+c.tech*0.75+Math.sqrt(c.n)*0.55);   // 补给半径（站）：版图越大，物流网越长
       c.range=range;
       const hops=supFor(c,t)||supplyOf(c);
@@ -1751,7 +1767,7 @@ function simulate(seed,nCivs,interventions){
 
       /* 扩张：只沿着边往外走 */
       const pExp=(0.045+0.0035*Math.min(c.n,14))*c.exp;
-      if(rng()<pExp){
+      if(c.crossed&&rng()<pExp){
         let best=-1,bestU=-1;
         const pool=[];
         for(const u of c.list){
@@ -2292,6 +2308,14 @@ const TXL={
       `${S} 宣布独立，国旗是当地一家纺织厂印的。`,
       `${S} 脱离 ${A}。新政府的第一个命令是恢复旧历。`,
       `${S} 独立后第一件事，是把 ${A} 的界碑推倒，改成公园。`
+    ],
+    cross:(A,S,hp,arch,fl)=>[
+      `${A} 的第一艘跨星船离开 ${S}。船上 ${fl} 人，没有回来的计划。`,
+      `${A} 越过了自己的太阳。${S} 上剩下的人看着它变成一颗星。`,
+      `${A} 用了很久才造出那艘船。它走了以后，${S} 的夜空里少了一盏灯，多了一道一直没熄的尾迹。`,
+      `${A} 的第一支舰队不是为了打仗出发的——它带的是种子、档案和 ${fl} 个人。`,
+      `${S}。${A} 的无线电最后收到的一句话是「我们到了，这里什么都没有」。`,
+      `${A} 从 ${S} 出发。出发前他们烧掉了旧地图，因为旧的只画了一颗星。`
     ],
     col:(A,N,kind,mile,n)=>[
       `${A} 在 ${N} 设${kind}${mile?`，第 ${n} 站`:""}。`,
@@ -3677,7 +3701,7 @@ function renderChronicle(){
     }
     const ev=e.items?e.items[0]:e;
     const rk=rankOf(ev);
-    const cls={war:"war",battle:"war",contact:"contact",die:"die",era:"era",dissolve:"die",collapse:"war",break:"war",join:"contact",cut:"contact",civil:"war",reform:"era",coup:"war",depot:"era",depot_lost:"war",raid:"war"}[ev.k]||"";
+    const cls={war:"war",battle:"war",contact:"contact",die:"die",era:"era",dissolve:"die",collapse:"war",break:"war",join:"contact",cut:"contact",civil:"war",reform:"era",coup:"war",depot:"era",depot_lost:"war",raid:"war",cross:"era"}[ev.k]||"";
     const big=rk===1?"major":"";
     const iv=ev.iv?"iv":"";
     const sub=(rk===1)?detailOf(ev):"";
@@ -4836,7 +4860,7 @@ if(Q.get("who")){
 }
 if(Q.get("probe")){
   setTimeout(()=>{
-    $("diag").textContent=JSON.stringify({raids:sim.events.filter(e=>e.k==="raid").length,depots:sim.events.filter(e=>e.k==="depot").length,depotLost:sim.events.filter(e=>e.k==="depot_lost").length,top:Math.max(...sim.civs.filter(c=>c.alive).map(c=>c.n),0),nodes:sim.civs.reduce((a,c)=>a+(c.alive?c.n:0),0),peace:sim.events.filter(e=>e.k==="peace").length,battles:sim.events.filter(e=>e.k==="battle").length,wars:sim.events.filter(e=>e.k==="war").length,seed:SEED,ticks:sim.ticks,unified:sim.unified,N:N_TICKS,
+    $("diag").textContent=JSON.stringify({cross:sim.events.filter(e=>e.k==="cross").length,crossT:(()=>{const a=sim.events.filter(e=>e.k==="cross").map(e=>e.t);return a.length?[Math.min(...a),Math.max(...a)]:[0,0];})(),col:sim.events.filter(e=>e.k==="col").length,raids:sim.events.filter(e=>e.k==="raid").length,depots:sim.events.filter(e=>e.k==="depot").length,depotLost:sim.events.filter(e=>e.k==="depot_lost").length,top:Math.max(...sim.civs.filter(c=>c.alive).map(c=>c.n),0),nodes:sim.civs.reduce((a,c)=>a+(c.alive?c.n:0),0),peace:sim.events.filter(e=>e.k==="peace").length,battles:sim.events.filter(e=>e.k==="battle").length,wars:sim.events.filter(e=>e.k==="war").length,seed:SEED,ticks:sim.ticks,unified:sim.unified,N:N_TICKS,
       alive:sim.civs.filter(c=>c.alive).length, unifyEv:sim.events.filter(e=>e.k==="unify").length,
       lastT:sim.events.length?sim.events[sim.events.length-1].t:0});
   },300);
