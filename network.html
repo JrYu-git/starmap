@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>星图 · 推演台 v0.9.14</title>
-<!-- v0.9.14 · 2026-12-10 · 基线 archive/network-v0.9.13-6-2026-12-10.html -->
+<title>星图 · 推演台 v0.9.14-1</title>
+<!-- v0.9.14-1 · 2026-12-10 · 基线 archive/network-v0.9.14-2026-12-10.html -->
 <style>
   :root{
     --ink:#e6ecf6;
@@ -1394,12 +1394,18 @@ function simulate(seed,nCivs,interventions){
     if(interventions) for(const iv of interventions){
       if(iv.t!==t) continue;
       if(iv.type==="seed"&&!taken(iv.star)&&!stars[iv.star].dead){
-        const a=ARCH[iv.arch%ARCH.length];
+        const a=ARCH[(iv.arch|0)%ARCH.length];
         const id=allocSlot(t,false);
         if(id<0) continue;
         if(id<MAXCIV){
-          civs[id]={id,name:a.name,short:a.short,base:stripPol(a.short),
-            gov:Math.floor(rng()*6),creed:Math.floor(rng()*6),color:a.color,line:++lineSeq,arch:a,
+          /* 同一个原型已经有人了：换个别名，颜色也不能撞 */
+          const sameCount=civs.filter(c=>c.arch===a).length;
+          const alts=a.alts||[];
+          const nmSel=(sameCount>0&&alts.length)?alts[(sameCount-1)%alts.length]:[a.name,a.short];
+          const usedCols=new Set(civs.map(c=>c.color));
+          const col=usedCols.has(a.color)?pickColor():a.color;
+          civs[id]={id,name:nmSel[0],short:nmSel[1],base:stripPol(nmSel[1]),
+            gov:Math.floor(rng()*6),creed:Math.floor(rng()*6),color:col,line:++lineSeq,arch:a,
             open:0.3+rng()*0.4,drive:0.3+rng()*0.4,
             crossed:true,crossT:t,
             tech:Math.max(1.2,civs.reduce((m,c)=>Math.max(m,c.tech),0)*0.55),
@@ -1410,7 +1416,12 @@ function simulate(seed,nCivs,interventions){
           owner[iv.star]=id; pop[iv.star]=0.6; age[iv.star]=0;
           for(let j=0;j<stars[iv.star].planets.length;j++) hold[iv.star*8+j]=id;
           ivTick=t;
-          ev("secede",t,{civ:id,star:iv.star,txt:`<b>${a.name}</b> 在 ${nameOf(iv.star)} 出现——来路不明，档案里第一次记录。`});
+          ev("appear",t,{civ:id,star:iv.star,txt:pickL([
+            `<b>${civs[id].short}</b> 在 <b>${nameOf(iv.star)}</b> 出现——来路不明，档案里第一次记录。`,
+            `有人在 <b>${nameOf(iv.star)}</b> 升起了旗。旗上写着 <b>${civs[id].short}</b>。`,
+            `<b>${nameOf(iv.star)}</b> 的无线电里出现了新的声音，自称 <b>${civs[id].short}</b>。`,
+            `一个从没听说过的名字出现在 <b>${nameOf(iv.star)}</b>：<b>${civs[id].short}</b>。`
+          ],t,id)});
         }
       }
       if(iv.type==="miracle"&&iv.star!=null){
@@ -2626,6 +2637,7 @@ function build(){
   }
   T=Math.min(T,N_TICKS);
   chronicleAt=-1;                 // 重建之后编年史必须重画
+  uiHeavyAt=0;                    // 也跳过 220ms 节流：干预之后必须立刻看见结果
   buildSprites();
   setTick(T,true);
 }
@@ -3962,7 +3974,7 @@ function renderChronicle(){
     }
     const ev=e.items?e.items[0]:e;
     const rk=rankOf(ev);
-    const cls={war:"war",battle:"war",contact:"contact",die:"die",era:"era",dissolve:"die",collapse:"war",break:"war",join:"contact",cut:"contact",civil:"war",reform:"era",coup:"war",depot:"era",depot_lost:"war",raid:"war",cross:"era",jim:"jim",anecdote:"anecdote",shift:"era"}[ev.k]||"";
+    const cls={war:"war",battle:"war",contact:"contact",die:"die",era:"era",dissolve:"die",collapse:"war",break:"war",join:"contact",cut:"contact",civil:"war",reform:"era",coup:"war",depot:"era",depot_lost:"war",raid:"war",cross:"era",jim:"jim",anecdote:"anecdote",shift:"era",appear:"era"}[ev.k]||"";
     const big=rk===1?"major":"";
     const iv=ev.iv?"iv":"";
     const sub=(rk===1)?detailOf(ev):"";
@@ -4048,7 +4060,10 @@ function renderInspector(){
     ? evs.map(e=>`<div><span style="color:#4d5c72">${yearOf(e.t)}</span> ${e.txt}</div>`).join("")
     : `<div style="color:#4d5c72">没有记录。</div>`;
   $("act-view").disabled=!!(sim.uni.stars[focusStar]&&sim.uni.stars[focusStar].dead);
-  $("act-seed").disabled=!!c;
+  const slotsFull=((sim.histMeta[HI(T)]||[]).length)>=MAXCIV;   // 看这一刻有几个席位，不看最终
+  $("act-seed").disabled=!!c||slotsFull;
+  $("act-seed").title=c?"这里已经有人了":(slotsFull?"席位已满（12 个）——有人死后 300 年才会空出来":"");
+  $("act-war").disabled=!c;
   $("act-war").disabled=!c;
   const deadStar=!!(sim.uni.stars[focusStar]&&sim.uni.stars[focusStar].dead);
   $("mi-nova").disabled=deadStar;
@@ -4076,8 +4091,10 @@ function applyIntervention(iv){
 $("act-view").onclick=()=>{ if(focusStar>=0) openSystemView(focusStar); };
 $("act-seed").onclick=()=>{
   if(focusStar<0) return;
-  const used=sim.civs.map(c=>c.arch&&ARCH.indexOf(c.arch)).filter(x=>x>=0);
-  let arch=0; for(let k=0;k<ARCH.length;k++) if(!used.includes(k)){arch=k;break;}
+  const cnt=new Array(ARCH.length).fill(0);
+  for(const c of sim.civs){ const k=c.arch?ARCH.indexOf(c.arch):-1; if(k>=0) cnt[k]++; }
+  let arch=0, best=1e9;
+  for(let k=0;k<ARCH.length;k++) if(cnt[k]<best){best=cnt[k];arch=k;}   // 用得最少的原型
   applyIntervention({type:"seed",star:focusStar,arch});
 };
 $("act-war").onclick=()=>{
@@ -5123,6 +5140,27 @@ if(Q.get("sys")){
     if(Q.get("skip")) battle.skip=true;
   }catch(e){ $("diag").textContent="SYS_FAIL "+e.message; } },400);
 }
+if(Q.get("seedtest")){
+  setTimeout(()=>{ try{
+    const evs=sim.events.filter(e=>e.t<=T&&(selCiv<0||e.civ===selCiv||e.civ2===selCiv));
+    const shown=mergeEvents(evs);
+    const ap=sim.events.filter(e=>e.k==="appear");
+    $("diag").textContent=JSON.stringify({T,selCiv,total:evs.length,apT:ap.map(e=>[e.t,e.civ,e.star]),
+      inShown:shown.some(e=>e.k==="appear"),last3:shown.slice(-3).map(e=>[e.k,e.t]),
+      paneLen:($("events").textContent||"").length,
+      paneHas:(($("events").textContent||"").indexOf("出现")>=0)});
+  }catch(e){ $("diag").textContent="ST_FAIL "+e.message; } }, 900);
+}
+if(Q.get("dupes")){
+  setTimeout(()=>{ try{
+    const bases={}, cols={};
+    for(const c of sim.civs){ bases[c.base]=(bases[c.base]||0)+1; cols[c.color]=(cols[c.color]||0)+1; }
+    $("diag").textContent=JSON.stringify({
+      appear:sim.events.filter(e=>e.k==="appear").map(e=>[e.t,e.civ,e.txt.replace(/<[^>]+>/g,"").slice(0,40)]),
+      n:sim.civs.length, snapLen:(sim.histMeta[HI(T)]||[]).length, civs:sim.civs.map(c=>[c.id,c.base,c.short,c.color,c.founded,c.alive].join("|")),
+      dupBase:Object.entries(bases).filter(([k,v])=>v>1), dupCol:Object.entries(cols).filter(([k,v])=>v>1)});
+  }catch(e){ $("diag").textContent="DUP_FAIL "+e.message; } }, 700);
+}
 if(Q.get("namecheck")){
   setTimeout(()=>{ try{
     _snapMeta=sim.histMeta[HI(T)]||null;
@@ -5188,7 +5226,7 @@ if(Q.get("act")){
     try{
       const b=Q.get("act")==="war"?$("act-war"):$("act-seed");
       b.click();
-      $("diag").textContent="ACT_OK t="+T+" events="+sim.events.length+" civs="+sim.civs.length;
+      $("diag").textContent="ACT_OK t="+T+" events="+sim.events.length+" civs="+sim.civs.length+" seeded="+sim.civs.filter(c=>c.founded>0).map(c=>c.short+"@"+c.founded).join(";");
     }catch(err){ $("diag").textContent="ACT_FAIL "+err.message; }
   },120);
 }
