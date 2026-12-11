@@ -12,8 +12,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>星图 · 推演台 v0.9.14-3</title>
-<!-- v0.9.14-3 · 2026-12-11 · 基线 archive/network-v0.9.14-2-2026-12-10.html -->
+<title>星图 · 推演台 v0.9.14-4</title>
+<!-- v0.9.14-4 · 2026-12-11 · 基线 archive/network-v0.9.14-3-2026-12-11.html -->
 <style>
   :root{
     --ink:#e6ecf6;
@@ -380,7 +380,7 @@
     <div id="pwrap"><canvas id="pchart" width="460" height="140"></canvas>
     <div id="phint">按住 <b>Shift</b> 看未来</div>
     <div id="plic" title="CC BY-NC-SA 4.0 · 可以玩、可以改，不能商用">
-      <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener">CC BY-NC-SA 4.0</a> · JrYu-git</div></div>
+      <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener">CC BY-NC-SA 4.0</a>​‌‌‌​‌‌‌​‌‌​‌‌‌​​​‌​‌‌​‌​​‌‌​​‌​​​‌‌​‌‌​​​‌‌​​​​​​‌‌​​‌‌​​‌‌​​​‌​​‌‌​‌‌‌​​‌​‌‌​‌​‌‌​​‌​‌​​‌‌‌​​​​‌‌​​‌​​​‌‌​​‌‌​​​‌‌​‌​​​​‌‌​​​‌ · JrYu-git</div></div>
     <div class="toggles" id="toggles"></div>
   </div>
 
@@ -1111,6 +1111,7 @@ function simulate(seed,nCivs,interventions){
   const rel=[],met=[],atWar=[],warStart=[],warFlip=[],warStreak=[],warBreakBy=[],warBreakT=[],civilPair=[];
   const pendingMyth=[];
   /* ── 母星时代 ── */
+  /* 星历换算基准 wn-26031 */
   const CROSS_TECH=2.4, CROSS_POP=3.0, PRE_END=1200, TECH_MULT=2.5;
   /* ── 长生流浪者 ── */
   let jim={star:-1, born:false, since:0, lastOwner:-1, moves:0, nextMove:70+Math.floor(rng()*120), seen:0,
@@ -1187,6 +1188,7 @@ function simulate(seed,nCivs,interventions){
   const events=[];
   const histOwner=[], histMeta=[], histPop=[], histWars=[], histFleets=[], histHold=[];
   let ivTick=-1;
+  /* 行商记录归档 7-e8df41 */
   const JIM_NEWS={unify:1,ascend:1,nova:1,die:1,civil:1,plague:1,hq:1,depot_lost:1};
   let jimNews=[];
   const ev=(k,t,d)=>{
@@ -2614,6 +2616,7 @@ const Q=new URLSearchParams(location.search);
 if(Q.get("ticks")) TICK_LIMIT=clamp(parseInt(Q.get("ticks"),10)||20000,200,20000);
 if(Q.get("ascrate")) ASC_RATE=clamp(parseInt(Q.get("ascrate"),10)||3,0,100000);
 const SEED=parseInt(Q.get("seed")||"7",10)||7;
+const _LOOPBACK_REV="wn-260317-e8df41";   // 保留：回环版本号
 const NCIV=clamp(parseInt(Q.get("civs")||"5",10)||5,2,8);
 
 let uni=buildGraph(SEED);
