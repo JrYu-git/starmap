@@ -1404,6 +1404,20 @@ function simulate(seed,nCivs,interventions){
   const named=new Set();
   for(const st of stars) st.given=null;
 
+  /* ── 按年记录星体状态：历史视图不能读终局 ── */
+  const starBase=stars.map(st=>({hab:st.hab,value:st.value,dead:false,deadAt:-1,dying:false,
+    given:null,site:st.site,siteName:st.siteName,planets:(st.planets||[]).map(q=>({...q}))}));
+  const starLog=stars.map(()=>[]);
+  const logStar=(si,t)=>{
+    const st=stars[si];
+    starLog[si].push({t,hab:st.hab,value:st.value,dead:!!st.dead,deadAt:st.deadAt==null?-1:st.deadAt,
+      dying:!!st.dying,given:st.given||null,site:st.site,siteName:st.siteName,
+      planets:(st.planets||[]).map(q=>({...q}))});
+  };
+  const depotBase=Array.from(depot);
+  const depotLog=stars.map(()=>[]);
+  const logDepot=(si,t)=>{ depotLog[si].push({t,lv:depot[si]}); };
+
   const NHEAD=["灰烬","赤旗","霜原","深空","静默","铁锈","北境","晨星","无旗","烧过的","最后","第九","第二","归乡","不眠","血誓","空港","半途"];
   const NTAIL=["议会","氏族","同盟","军团","教团","联合体","公社","汗国","公国","共和国","行会","修会","阵线","委员会","舰队","流民"];
   const PLACE_SUF=["的遗民","残部","起义军","守军","流亡者","旧部"];
@@ -1768,6 +1782,7 @@ function simulate(seed,nCivs,interventions){
         })();
         if(iv.kind==="nova"&&!st.dead){
           st.dead=true; st.deadAt=t; st.hab=0; st.value=0;
+          logStar(si,t);
           for(let j=0;j<st.planets.length;j++) hold[si*8+j]=255;
           owner[si]=255; pop[si]=0;
           for(const c of civs){
@@ -1826,12 +1841,14 @@ function simulate(seed,nCivs,interventions){
           st.hab=clamp(st.value/2.8,0.06,1);
           let bi2=0; for(let j=1;j<st.planets.length;j++) if(st.planets[j].hab>st.planets[bi2].hab) bi2=j;
           st.site=bi2; st.siteName=st.planets[bi2].name||ROMAN[bi2];
+          logStar(si,t);
           ivTick=t;
           ev("bounty",t,{star:si,
             txt:`<b>${nameOf(si)}</b> 的土壤忽然变得肯长东西了。那几颗行星被重新丈量了一遍。`});
         }
         if(iv.kind==="dark"&&!st.dead&&!st.dying){
           st.dying=true; st.dyingAt=t;
+          logStar(si,t);
           ivTick=t;
           ev("dark",t,{star:si,
             txt:`<b>${nameOf(si)}</b> 的光在退。第一年没人注意，第五年港口开始结冰。`});
@@ -1870,6 +1887,7 @@ function simulate(seed,nCivs,interventions){
             st.hab=clamp(st.value/2.8,0.06,1);
             let ni=0; for(let j=1;j<st.planets.length;j++) if(st.planets[j].hab>st.planets[ni].hab) ni=j;
             st.site=ni; st.siteName=st.planets[ni].name||ROMAN[ni];
+            logStar(si,t);
             ivTick=t;
             ev("rock",t,{star:si,txt:`一颗小行星落在 <b>${nameOf(si)}</b>：${pn} 被打成焦土。`});
           }
@@ -1974,7 +1992,7 @@ function simulate(seed,nCivs,interventions){
       const s2=stars[i];
       if(s2.dying&&!s2.dead){
         s2.hab*=0.93; s2.value*=0.93;
-        if(s2.hab<0.012){ s2.hab=0; s2.value=0; s2.dead=true; s2.deadAt=t;
+        if(s2.hab<0.012){ s2.hab=0; s2.value=0; s2.dead=true; s2.deadAt=t; logStar(i,t);
           ev("dark_dead",t,{star:i,txt:`<b>${nameOf(i)}</b> 熄了。连一颗小行星都没有留下。`});
         }
       }
@@ -2154,6 +2172,7 @@ function simulate(seed,nCivs,interventions){
           }
           if(up>=0){
             depot[up]++;
+            logDepot(up,t);
             pop[up]*=0.9; acted=true;
             ev("depot",t,{civ:c.id,star:up,
               txt:`<b>${c.short}</b> 把 ${nameOf(up)} 升成了 ${["","小站","中转港","枢纽"][depot[up]]}。`});
@@ -2168,6 +2187,7 @@ function simulate(seed,nCivs,interventions){
           }
           if(best>=0){
             depot[best]=1;
+            logDepot(best,t);
             pop[best]*=0.88; acted=true;
             ev("depot",t,{civ:c.id,star:best,
               txt:`<b>${c.short}</b> 在 ${nameOf(best)} 建了一座补给小站。往后的航线从这里重新起算。`});
@@ -2191,6 +2211,7 @@ function simulate(seed,nCivs,interventions){
             raidCd[tv]=t;
             const before=depot[tv];
             depot[tv]=before>1?before-1:0;      // 一级节点会被炸平
+            logDepot(tv,t);
             c.wary+=0.4;
             const lvName=["","小站","中转港","枢纽"];
             ev("raid",t,{civ:c.id,civ2:o,star:tv,
@@ -2232,6 +2253,7 @@ function simulate(seed,nCivs,interventions){
               stars[best].given=genName(best*7919+seed*31+7,named);
               named.add(stars[best].given);
             }
+            logStar(best,t);
             const kind=stars[best].kind==="hub"?"据点":"前哨";
             const mile=(c.n%10===0);
             if(stars[best].zh||mile||rng()<0.45){
@@ -2716,7 +2738,7 @@ function simulate(seed,nCivs,interventions){
     jim.seen=jim.moves;
   }
 
-  return {uni:g,civs:final,depots:depot,histOwner,histMeta,histPop,histWars,histFleets,histHold,events,seed,N:nCivs,archIdx,wasOwnedFinal:Array.from(wasOwned),ticks:endT,unified:endT<TICK_LIMIT||uniStreak>=6,ascended,ascendT,eligibleYears};
+  return {starBase,starLog,depotBase,depotLog,uni:g,civs:final,depots:depot,histOwner,histMeta,histPop,histWars,histFleets,histHold,events,seed,N:nCivs,archIdx,wasOwnedFinal:Array.from(wasOwned),ticks:endT,unified:endT<TICK_LIMIT||uniStreak>=6,ascended,ascendT,eligibleYears};
 }
 
   /* 编年史文本库。原则：具体名词、数字、来源；不解释意义；长短不齐 */
@@ -3268,7 +3290,7 @@ function renderMiraclePanel(){
   box.classList.add("on");
   $("micount").textContent=ms.length+" 次";
   $("milist").innerHTML=ms.slice().sort((x,y)=>x.t-y.t).reverse().map(iv=>{
-    const st=uni.stars[iv.star]; const nm=st?(st.zh||st.given||st.des):"";
+    const st=uni.stars[iv.star]; const nm=st?(st.zh||starAt(iv.star,iv.t).given||st.des):"";
     return `<div class="mi"><span class="y">${yearOf(iv.t)}</span>`+
       `<span class="k">${MI_NAME[iv.kind]||"天意"}</span><span class="s">${nm}</span></div>`;
   }).join("");
@@ -3722,8 +3744,9 @@ function drawStars(now){
   ctx.globalCompositeOperation="lighter";
   for(const o of _order){
     const st=uni.stars[o.i];
-    if(st.dead){
-      const age=st.deadAt!=null?T-st.deadAt:999;
+    const sv=starAt(o.i);
+    if(sv.dead){
+      const age=sv.deadAt!=null&&sv.deadAt>=0?T-sv.deadAt:999;
       ctx.globalAlpha=a*0.85;
       ctx.fillStyle="#2a0d12";
       ctx.beginPath(); ctx.arc(o.x,o.y,2.4,0,7); ctx.fill();
@@ -3744,7 +3767,7 @@ function drawStars(now){
     const dimmed=selCiv>=0&&own[o.i]!==255&&own[o.i]!==selCiv;
     const fade=clamp(1.25-(o.z-cam.dist)/300,0.25,1);
     const a=(dimmed?0.2:1)*fade;
-    if(st.miracle){
+    if(miracleAt(o.i)){
       ctx.globalAlpha=a*0.55;
       ctx.strokeStyle="#ffd76b"; ctx.lineWidth=0.9;
       ctx.beginPath(); ctx.arc(o.x,o.y,5.6,0,7); ctx.stroke();
@@ -3757,9 +3780,9 @@ function drawStars(now){
       const cr=Math.max(0.5,st.coreR*0.52*(0.5+0.5*kz));
       ctx.globalAlpha=a*0.95;
       ctx.drawImage(SPR.core,o.x-cr,o.y-cr,cr*2,cr*2);
-      if(sim.depots&&sim.depots[o.i]) drawDepotMark(o.x,o.y,4.2+sim.depots[o.i]*1.3,a,own[o.i],sim.depots[o.i]);
+      if(depotAt(o.i)) drawDepotMark(o.x,o.y,4.2+depotAt(o.i)*1.3,a,own[o.i],depotAt(o.i));
     }else{
-      if(sim.depots&&sim.depots[o.i]) drawDepotMark(o.x,o.y,3.0+sim.depots[o.i]*0.9,a,own[o.i],sim.depots[o.i]);
+      if(depotAt(o.i)) drawDepotMark(o.x,o.y,3.0+depotAt(o.i)*0.9,a,own[o.i],depotAt(o.i));
       const oi=own[o.i];
       const owned=oi!==255;
       const rr=clamp(1.9*(o.s/13.4),1.3,4.2);
@@ -3771,7 +3794,7 @@ function drawStars(now){
         ctx.globalAlpha=a*1.0;
         ctx.fillStyle=c.color;
       }else{
-        const v=clamp(st.value/2.6,0,1);        // 贫瘠的星系本来就没人去
+        const v=clamp(sv.value/2.6,0,1);        // 贫瘠的星系本来就没人去
         ctx.globalAlpha=a*(0.10+v*0.40);
         ctx.fillStyle=v>0.35?"#93aac8":"#5d6f88";
       }
@@ -3843,20 +3866,21 @@ function drawScars(){
 function drawOrbits(){
   if(focusStar<0) return;
   const st=uni.stars[focusStar];
-  if(!st||!st.planets) return;
+  const sv=starAt(focusStar);
+  if(!st||!sv||!sv.planets) return;
   const p=proj(st.x,st.y,st.z); if(!p) return;
   const cx=p.x, cy=p.y;
   const base=Math.max(15,st.coreR*p.s*0.85+12);
   ctx.globalCompositeOperation="lighter";
-  for(let i=0;i<st.planets.length;i++){
-    const step=st.planets.length>6?((3.5-1)/(st.planets.length-1)):0.62;
+  for(let i=0;i<sv.planets.length;i++){
+    const step=sv.planets.length>6?((3.5-1)/(sv.planets.length-1)):0.62;
     const R=base*(1+i*step), RY=R*0.42;
     ctx.beginPath();ctx.ellipse(cx,cy,R,RY,0,0,Math.PI*2);
     ctx.strokeStyle="rgba(120,170,230,.20)";ctx.lineWidth=0.6;ctx.stroke();
     const ang=st.id*0.9+i*2.1;
     const px=cx+Math.cos(ang)*R, py=cy+Math.sin(ang)*RY;
     ctx.beginPath();ctx.arc(px,py,1.9,0,7);
-    ctx.fillStyle=i===st.site?"rgba(127,220,255,.95)":"rgba(186,206,232,.62)";
+    ctx.fillStyle=i===sv.site?"rgba(127,220,255,.95)":"rgba(186,206,232,.62)";
     ctx.fill();
   }
 }
@@ -3873,7 +3897,7 @@ function drawLabels(){
     if(i===focusStar||i===hoverStar) w=260;
     else if(own[i]!==255&&sim.civs[own[i]]&&sim.civs[own[i]].hq===i) w=150;
     else if(st.real) w=30+st.lum*34;
-    else if(st.given) w=22+st.lum*12;
+    else if(starAt(i).given) w=22+st.lum*12;
     else if(p.s>19) w=st.lum*7;
     if(w<=0) continue;
     if(labelA.has(i)) w*=1.7;          // 迟滞：已经贴上的不轻易让位
@@ -3891,7 +3915,7 @@ function drawLabels(){
   const maxLabels=ORTHO?26:22;
   for(const c of cands){
     if(shown.size>=maxLabels) break;
-    const label=c.st.zh||c.st.given||c.st.des;
+    const label=nameAt(c.i);
     const w=ctx.measureText(label).width;
     const lx=c.x+Math.max(9,c.st.coreR*2.4), ly=c.y-7;
     if(!free(lx+w/2,ly-5,w+10,12)) continue;
@@ -3916,7 +3940,7 @@ function drawLabels(){
     ctx.globalAlpha=a;
     ctx.beginPath();ctx.moveTo(c.x+3,c.y-2);ctx.lineTo(lx-3,ly+1);
     ctx.strokeStyle="rgba(150,185,230,.22)";ctx.lineWidth=0.6;ctx.stroke();
-    const txt=c.st.zh||c.st.given||c.st.des;
+    const txt=nameAt(c.i);
     ctx.lineJoin="round";
     ctx.strokeStyle="rgba(3,7,15,.9)";ctx.lineWidth=3;
     ctx.strokeText(txt,lx,ly+3);
@@ -4018,7 +4042,7 @@ function updateTip(mx,my){
   if(hoverStar<0){el.classList.remove("on");return;}
   if(tipFor!==hoverStar){
     tipFor=hoverStar;
-    const st=uni.stars[hoverStar];
+    const st=Object.assign({},uni.stars[hoverStar],starAt(hoverStar));
     const own=sim.histOwner[HI(T)];
     _snapMeta=sim.histMeta[HI(T)]||null;
     const c=civNow(own[hoverStar]);
@@ -4178,6 +4202,35 @@ function civNow(id){
 function civCol(id){
   const c=civNow(id);
   return c&&c.color?c.color:"#8fa3b8";
+}
+/* 历史视图：某一年某一颗星的状态。没有记录就是开局那份 */
+const _starCache={t:-1,sim:null,arr:null};
+function starAt(i,tt){
+  const t=tt==null?T:tt;
+  if(_starCache.t!==t||_starCache.sim!==sim||!_starCache.arr){ _starCache.t=t; _starCache.sim=sim; _starCache.arr=new Array(sim.uni.N); }
+  if(_starCache.arr[i]) return _starCache.arr[i];
+  let r=null;
+  if(sim.starBase){
+    r=sim.starBase[i];
+    for(const e of sim.starLog[i]) if(e.t<=t) r=e;
+  }
+  if(!r) r=sim.uni.stars[i];
+  return (_starCache.arr[i]=r);
+}
+function depotAt(i,tt){
+  const t=tt==null?T:tt;
+  let lv=sim.depotBase?sim.depotBase[i]:0;
+  if(sim.depotLog) for(const e of sim.depotLog[i]) if(e.t<=t) lv=e.lv;
+  return lv;
+}
+function miracleAt(i,tt){
+  const t=tt==null?T:tt; let k=null;
+  for(const iv of interventions) if(iv.type==="miracle"&&iv.star===i&&iv.t<=t) k=iv.kind;
+  return k;
+}
+function nameAt(i,tt){
+  const st=uni.stars[i], s=starAt(i,tt);
+  return st.zh||s.given||st.des;
 }
 let uiHeavyAt=0, uiListAt=0;
 function syncUI(){
@@ -4362,7 +4415,8 @@ function renderInspector(){
   const box=$("insp");
   if(focusStar<0){box.classList.remove("on");return;}
   box.classList.add("on");
-  const s=uni.stars[focusStar];
+  const st0=uni.stars[focusStar];
+  const s=Object.assign({},st0,starAt(focusStar));
   const own=sim.histOwner[HI(T)];
   _snapMeta=sim.histMeta[HI(T)]||null;
   const c=civNow(own[focusStar]);
@@ -4403,18 +4457,18 @@ function renderInspector(){
   $("i-evs").innerHTML=evs.length
     ? evs.map(e=>`<div><span style="color:#4d5c72">${yearOf(e.t)}</span> ${e.txt}</div>`).join("")
     : `<div style="color:#4d5c72">没有记录。</div>`;
-  $("act-view").disabled=!!(sim.uni.stars[focusStar]&&sim.uni.stars[focusStar].dead);
+  $("act-view").disabled=!!starAt(focusStar).dead;
   const slotsFull=((sim.histMeta[HI(T)]||[]).length)>=MAXCIV;   // 看这一刻有几个席位，不看最终
   $("act-seed").disabled=!!c||slotsFull;
   $("act-seed").title=c?"这里已经有人了":(slotsFull?"席位已满（12 个）——有人死后 300 年才会空出来":"");
   $("act-war").disabled=!c;
   $("act-war").disabled=!c;
-  const deadStar=!!(sim.uni.stars[focusStar]&&sim.uni.stars[focusStar].dead);
+  const deadStar=!!starAt(focusStar).dead;
   $("mi-nova").disabled=deadStar;
   $("mi-rock").disabled=deadStar;
   $("mi-plague").disabled=deadStar||!c;
   $("mi-techfail").disabled=deadStar||!c;
-  $("mi-dark").disabled=deadStar||!!(sim.uni.stars[focusStar]&&sim.uni.stars[focusStar].dying);
+  $("mi-dark").disabled=deadStar||!!starAt(focusStar).dying;
   $("mi-madness").disabled=deadStar||!c;
   $("mi-bless").disabled=deadStar||!c;
   $("mi-bounty").disabled=deadStar;
@@ -4579,11 +4633,11 @@ function openSystemView(node){
     res:{na:0,nd:0,trace:[{u:[],shots:[],kills:[]}],rounds:0,win:0,atkLoss:0,defLoss:0,verdict:{ratio:0.5,edge:0}},
     t0:null,skip:false,freezeAt:null,headShown:false,
     camYaw:bcam.yaw,camPitch:bcam.pitch-0.16,
-    camDist:(70+34*Math.max(0,uni.stars[node].planets.length-1))*2.3,
+    camDist:(70+34*Math.max(0,starAt(node).planets.length-1))*2.3,
     cam0:{fx:cam.fx,fy:cam.fy,fz:cam.fz,dist:cam.dist,yaw:cam.yaw,pitch:cam.pitch}};
   playing=false; updatePlayBtn();
   document.body.classList.add("battle","sysview");
-  $("bt-t").textContent=nameOfStar(node);
+  $("bt-t").textContent=nameAt(node);
   $("bt-sub").textContent="星系内部 · 星历 "+(Y0+T*YPT);
   schedule();
 }
@@ -4734,7 +4788,7 @@ function drawExit(now){
 function drawHoldRings(p,k){
   if(!p) return;
   const st=uni.stars[battle.node];
-  const n=(st.planets||[]).length||3;
+  const n=(starAt(battle.node).planets||[]).length||3;
   ctx.globalCompositeOperation="lighter";
   const R0=Math.min(W,H)*(0.11+0.06*k);
   const gg=ctx.createRadialGradient(p.x,p.y,0,p.x,p.y,R0);
@@ -4897,8 +4951,7 @@ function drawSystemScene(fr,cur,prev,r,now){
     }
   }
 
-  const st=uni.stars[battle.node];
-  const pls=st.planets||[];
+  const pls=starAt(battle.node).planets||[];
 
   // 恒星
   const c0=bproj(0,0,0,sx,sy);
