@@ -1512,7 +1512,7 @@ function simulate(seed,nCivs,interventions){
     if(JIM_NEWS[k]){ jimNews.push({k,t,star:d.star,civ:d.civ,civ2:d.civ2}); if(jimNews.length>240) jimNews.shift(); }
   };
   const stamp=()=>{
-    histMeta.push(civs.map(c=>({line:c.line,color:c.color,nm:c.short,alive:c.alive,tech:c.tech,n:c.n,pop:c.pop,wars:c.wars,cap:c.capital})));
+    histMeta.push(civs.map(c=>({line:c.line,color:c.color,nm:c.short,alive:c.alive,tech:c.tech,n:c.n,pop:c.pop,wars:c.wars,cap:c.capital,op:c.open,dr:c.drive,gov:c.gov})));
     let w=0; for(let i=0;i<MAXCIV;i++)for(let j=i+1;j<MAXCIV;j++) if(atWar[i][j]) w++;
     histWars.push(w);
   };
@@ -4212,13 +4212,18 @@ function syncUI(){
     if(!dead) rank++;
     const tech=m.tech.toFixed(1);
     const cw=m.wars||0;
+    // 回看时只用当期快照，避免把缺失数据误判为低开放、低进取。
+    const hasAxes=Number.isFinite(m.op)&&Number.isFinite(m.dr);
+    const quadrant=hasAxes?quadOf({open:m.op,drive:m.dr}):"未知";
+    const traits=hasAxes?`开放度 ${m.op.toFixed(3)} · 进取性 ${m.dr.toFixed(3)}`:"性格数据未知";
+    const government=GOV[m.gov]?.suf??"未知";
     const lead=!dead&&rank===1&&r.power>0;
-    cl.push(`<div class="civ ${dead?"dead":""} ${lead?"lead":""} ${selCiv===c.id?"sel":""}" data-civ="${c.id}" title="实力 ${Math.round(r.power)}" style="--c:${m.color||c.color}">
+    cl.push(`<div class="civ ${dead?"dead":""} ${lead?"lead":""} ${selCiv===c.id?"sel":""}" data-civ="${c.id}" title="实力 ${Math.round(r.power)} · 政体 ${government} · ${traits}" style="--c:${m.color||c.color}">
       <div class="top"><span class="rk">${dead?"–":rank}</span><span class="dot"></span>
         <span class="nm">${m.nm||c.name}</span>
         <span class="st">${dead?"已灭":"存活"}</span></div>
       <div class="bar"><i style="width:${dead?clamp(n/Math.max(1,c.peak)*100,2,60):clamp(r.power/maxPower*100,2,100)}%"></i></div>
-      <div class="meta"><span>${n} 站 · T${tech} · ${QN[(m.dr||0)>=0.5?1:0][(m.op||0)>=0.5?1:0]}</span>
+      <div class="meta"><span>${n} 站 · T${tech} · ${quadrant}</span>
         <span class="${cw>0?"war":""}">${cw>0?"⚔ "+cw:"和平"}</span></div>
     </div>`);
   }
