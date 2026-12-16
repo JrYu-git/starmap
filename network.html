@@ -885,8 +885,21 @@ function habitability(spec){
 const EDGE_MAX=7.2;          // 一条航路最长 6.8 光年
 const GRAPH_CACHE={};
 
+/* 每局必须拿到自己那份图：干预会原地改 stars/planets（dead、hab、given…），
+   共享缓存会让同一次干预在重算时反复生效。缓存只留模板，返回时深拷贝。 */
+function cloneGraph(u){
+  if(typeof structuredClone==="function") return structuredClone(u);
+  return {
+    stars:u.stars.map(st=>({...st,planets:(st.planets||[]).map(q=>({...q}))})),
+    N:u.N, dist:u.dist.slice(),
+    adj:u.adj.map(a=>a.map(e=>({...e}))),
+    edges:u.edges.map(e=>({...e})),
+    seed:u.seed
+  };
+}
+
 function buildGraph(seed){
-  if(GRAPH_CACHE[seed]) return GRAPH_CACHE[seed];
+  if(GRAPH_CACHE[seed]) return cloneGraph(GRAPH_CACHE[seed]);
   const rng=mulberry32(seed*2654435761%4294967296);
   const stars=[];
 
@@ -1039,7 +1052,7 @@ function buildGraph(seed){
 
   const u={stars,N,dist,adj,edges,seed};
   GRAPH_CACHE[seed]=u;
-  return u;
+  return cloneGraph(u);
 }
 
 /* ══════════════════════════════════════════════════════════════════
