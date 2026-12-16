@@ -80,7 +80,8 @@ def snapshot(db):
         p=Path(s)
         lanes[name]=dict(path=s,branch=branch(p),head=head(p),dirty=bool(git(p,'status','--porcelain')))
     return dict(schema=1,project='starmap-v09145',at=now(),lanes=lanes,tasks=db['tasks'],
-                candidate=db['candidate'],events=db['events'][-60:],base=db['base'])
+                candidate=db['candidate'],events=db['events'][-60:],base=db['base'],
+                last=(db.get('accepted') or [None])[-1])
 
 def publish(db):
     obj=snapshot(db)
@@ -102,6 +103,7 @@ def task(db,n):
 
 def start(db,a):
     num=a.id
+    require(a.lane in LANES, '未知工作区')
     p=Path(db['paths'][a.lane])
     i=integration(db)
     require(num not in db['tasks'],'任务编号已存在，不能重复领取')
@@ -140,7 +142,7 @@ def update(db,a):
             git(p,'switch','team/'+t['lane'])
             t['status']='parked'
         else:
-            require(a.proof.strip(),'请填写验收证据')
+            require(a.proof.strip() and a.proof.strip() not in ('实际输入与验证结果','复测输入、实际结果、影响和未测范围'),'请填写真实验收证据')
             sha=head(p)
             require(sha!=t['base'] and ancestor(p,t['base'],sha),'需在任务基线上提交实际改动')
             require(git(p,'diff','--name-only',t['base'],sha),'没有文件变化')
@@ -166,7 +168,7 @@ def candidate(db,a):
         tips[n]=tip
         # Merge into unreferenced objects first. No checked-out file is touched.
         tree=git(i,'merge-tree','--write-tree',sha,tip).splitlines()[0]
-        sha=git(i,'commit-tree',tree,'-p',sha,'-p',tip,'-m','Integrate #'+n+' '+t['title'])
+        sha=git(i,'-c','user.name=Starmap Integration','-c','user.email=integration@localhost','commit-tree',tree,'-p',sha,'-p',tip,'-m','Integrate #'+n+' '+t['title'])
     git(i,'diff','--check',base,sha)
     with tempfile.TemporaryDirectory(prefix='star-candidate-') as d:
         game=Path(d)/'network.html'
@@ -201,14 +203,22 @@ def accept(db,a):
     db.setdefault('accepted',[]).append(c)
     db['candidate']=None
     event(db,c['branch']+' 已进入 team/integration，未发布')
-    for n in c['ids']:
-        t=task(db,n)
+    for t in [task(db,n) for n in c['ids']]:
         try:
             p=verify_tip(db,t)
             git(p,'switch','team/'+t['lane'])
             git(p,'merge','--ff-only',c['sha'])
         except (RuntimeError,ValueError) as err:
             print('已集成，需手动检查待命目录',err,file=sys.stderr)
+    # Keep unused, clean staging branches in sync. Never touch a busy lane.
+    for lane in LANES:
+        p=Path(db['paths'][lane])
+        try:
+            if not current(db,lane) and branch(p)=='team/'+lane and head(p)==c['base']:
+                clean(p)
+                git(p,'merge','--ff-only',c['sha'])
+        except (RuntimeError,ValueError) as err:
+            print('空闲目录未同步，检查后再领取',err,file=sys.stderr)
 
 def number(s):
     require(re.fullmatch('[0-9]{1,8}',s) and int(s)>0,'请使用正整数任务号')

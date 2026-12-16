@@ -15,6 +15,17 @@ class QueueTest(unittest.TestCase):
         self.assertIsNotNone(flow.current({'tasks':{'5':{'lane':'ds','status':'ready'}}},'ds'))
         self.assertIsNone(flow.current({'tasks':{'5':{'lane':'ds','status':'integrated'}}},'ds'))
 
+    def test_changed_tip_is_not_accepted(self):
+        with patch.object(flow,'branch',return_value='task/ds-5'),patch.object(flow,'clean'),patch.object(flow,'head',return_value='b'*40):
+            with self.assertRaisesRegex(ValueError,'送验后'):
+                flow.verify_tip({'paths':{'ds':'unused'}},{'lane':'ds','head':'a'*40,'branch':'task/ds-5'})
+
+    def test_queue_snapshot(self):
+        data={'tasks':{},'candidate':None,'events':[],'base':'a'*40,'paths':{}}
+        self.assertIsNone(flow.snapshot(data)['last'])
+        data['accepted']=[{'ids':['5','6']}]
+        self.assertEqual(flow.snapshot(data)['last']['ids'],['5','6'])
+
     def test_stale_candidate(self):
         with self.assertRaisesRegex(ValueError,'候选'):
             flow.accept({'candidate':dict(sha='a'*40)},type('A',(),{'sha':'b'*12})())
