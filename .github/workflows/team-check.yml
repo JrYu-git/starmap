@@ -1,0 +1,21 @@
+name: Starmap integration
+on:
+  pull_request:
+    branches: [main, team/integration]
+  push:
+    branches: ['task/**', 'candidate/**', team/integration]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  offline-game:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check the collaboration tools
+        run: python3 -B team/test_flow.py
+      - name: Exercise replay, eight history fingerprints and five ownership checks
+        run: python3 team/check.py
