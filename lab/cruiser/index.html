@@ -1,0 +1,39 @@
+<!doctype html><html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>星图 · 溯光级巡洋舰</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#030812;color:#e1eefc;font:14px/1.6 -apple-system,"PingFang SC",sans-serif;overflow:hidden;--dim:#9cbbd1;--mint:#83deed;--rule:#94c1d43b}button{cursor:pointer;font:inherit;color:inherit;background:none;border:none;white-space:nowrap}button:hover{background:#91dced20}button:focus-visible{outline:1px solid var(--mint)}
+#deck{position:relative;isolation:isolate;height:100dvh;overflow:hidden;background:#050c18}#space,#cv{position:absolute;inset:0;width:100%;height:100%;z-index:-2;display:block}#cv{touch-action:none;cursor:grab;z-index:-1}#cv:active{cursor:grabbing}
+header,.nav,.row,.switch,.name,.tag,.buttons,footer,.rail,.views,#sheetTop{display:flex;align-items:center}header,footer,#sheetTop{justify-content:space-between}
+header{position:absolute;top:0;left:3.4%;width:93.2%;height:78px;border-bottom:1px solid var(--rule)}.nav{gap:15px}.nav svg{height:33px;width:33px;color:var(--mint)}.brand{font:22px "Songti SC",serif;letter-spacing:.24em}.sub{color:var(--dim);letter-spacing:.17em;font-size:12px}.slash{color:#5b879c}.tag,.code,.small,.counter{font:11px/1.5 ui-monospace,monospace;letter-spacing:.13em}.tag{gap:10px;color:#bcdbec}.tag i{background:#83e7ed;display:inline-block;width:6px;height:6px;border-radius:50%;box-shadow:0 0 10px #65d8e9}.switch{background:#061120ad;border:1px solid #7fa9c143;padding:4px;border-radius:8px;gap:2px}.switch button{font-size:13px;letter-spacing:.08em;padding:7px 18px;border-radius:5px;color:#a8c2d6}.switch button.sel{background:#9ad4e828;color:#c9f6ff;box-shadow:inset 0 0 0 1px #9dddf336}
+#title{position:absolute;left:4%;top:14%;pointer-events:none}.code{color:var(--mint);font-size:12px;letter-spacing:.23em}.name{gap:18px;margin:4px 0 9px}h1{font:500 clamp(40px,4.1vw,72px)/1.3 'Songti SC','STSong',serif;letter-spacing:.12em;margin:0;color:#f1f6fa;text-shadow:0 0 35px #4389e699}.name span{border:1px solid #7cbbce70;letter-spacing:.16em;padding:2px 9px;font-size:12px;color:#b2deee}.small{color:var(--dim);letter-spacing:.21em;font-size:10px}
+.rail{position:absolute;bottom:107px;left:3.6%;right:3.6%;justify-content:space-between;pointer-events:none}.rail>*{pointer-events:auto}.views{gap:9px}.views button,.square{border:1px solid var(--rule);border-radius:6px;height:43px;display:flex;align-items:center;gap:10px;background:#071324bd;padding:0 15px;color:#acc8db;font-size:13px}.views button:hover,.square:hover{background:#173244cb}.views button.sel{border-color:#87e5f3b0;background:#1140569c;color:#aff6ff}.counter{font-size:10px;color:#70acc4}.buttons{gap:8px}.square svg{width:19px;height:19px}.square.active{color:var(--mint);border-color:var(--mint)}.square.strong{color:#b8f2ff}
+footer{position:absolute;bottom:0;left:3.4%;width:93.2%;height:78px;border-top:1px solid var(--rule);font-size:12px;color:#afc6d7;gap:14px}footer .row{gap:23px}footer button{padding:5px 0;color:#b4d3df}#dl{color:#acf4ff}.sep{width:1px;height:14px;background:var(--rule)}
+#zoom{accent-color:#92dbe6;width:104px;cursor:ew-resize}#msg{position:absolute;top:15%;right:4%;color:var(--mint);font-size:13px;pointer-events:none}.rail,.nav,#title,footer{user-select:none}dialog{background:#08121ff7;color:#deebf4;border:1px solid #80c1df66;width:min(720px,95vw);max-height:90vh;border-radius:13px;padding:26px;box-shadow:0 12px 80px #000a}dialog::backdrop{background:#020815b5;backdrop-filter:blur(6px)}h2{margin:0;font-size:21px;letter-spacing:.1em;font-weight:500}#sheet p{color:var(--dim);font-size:13px}.samples{border-bottom:1px solid var(--rule);padding:12px 0;display:grid;grid-template-columns:70px 1fr 1fr;text-align:center;align-items:center;color:#b6d9e8;font:12px ui-monospace,monospace}.samples canvas{width:100%;display:block}#sheet .small{display:block;margin-top:18px}#sheet a{color:var(--mint)}
+@media(max-width:850px){.square{padding:0 10px}.tag,#hint,.views .counter{display:none}.views button{padding:0 10px}.nav{gap:8px}.switch button{padding:6px 10px}header{height:62px}footer{height:54px}.rail{bottom:76px}#title{top:13%}footer .row{gap:12px}}
+@media(max-width:640px){.nav .slash,.nav .sub,.brand+.small,#ratio,.sep,.wide{display:none}.nav svg{width:25px}.brand{font-size:19px}.switch button{font-size:12px;padding:5px 9px}#title{left:6%;top:13%}.rail{flex-direction:column-reverse;gap:12px;align-items:stretch;bottom:70px}.views,.buttons{justify-content:center}.views button,.square{height:36px;justify-content:center;font-size:12px;gap:6px;padding:0 12px}.views button{flex:1}.buttons{justify-content:space-between}.square svg{width:16px}.code{font-size:10px}#sheet{padding:16px}#msg{top:66px}#sheet p{font-size:12px}footer{font-size:11px}.small{font-size:9px}}
+@media(max-height:560px){header{height:45px}footer{height:38px}.rail{bottom:46px;flex-direction:row}.views button,.square{height:29px;font-size:11px}h1{font-size:29px}#title{top:15%}.small{display:none}}
+</style></head>
+<body><div id="deck">
+<canvas id="space"></canvas><canvas id="cv" aria-label="溯光级巡洋舰，可拖动旋转和缩放"></canvas>
+<header><div class="nav"><svg viewBox="0 0 40 40" fill="none" stroke="currentColor"><path d="M20 1 25 15 39 20 25 25 20 39 15 25 1 20 15 15Z"/><circle cx="20" cy="20" r="13"/><path fill="currentColor" d="m20 10 2 8 8 2-8 2-2 8-2-8-8-2 8-2z"/></svg><span class="brand">星图</span><span class="slash">/</span><span class="sub">舰船档案</span></div>
+<div class="tag"><i></i>STARMAP　 /　 HULL LAB</div>
+<div class="switch" id="modes"><button class="sel">轨道光</button><button>船坞光</button><button>线框</button></div></header>
+<div id="title"><div class="code">S–07　 /　 CRUISER</div><div class="name"><h1>溯光</h1><span>巡洋舰</span></div><div class="small">SHUGUANG　·　星际巡航序列</div></div>
+<div class="rail"><div class="views" id="views"><button class="sel"><span class="counter">01</span>全貌</button><button><span class="counter">02</span>侧舷</button><button><span class="counter">03</span>俯视</button><button><span class="counter">04</span>舰尾</button></div>
+<div class="buttons">
+<button class="square" id="turn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 15a10 5 0 1 1 8 2M8 14l-4 1 1 4M12 5v14" /></svg>自转</button><button class="square" id="reset">复位</button>
+<button class="square strong" id="compare">实战尺寸对照　↗</button></div></div>
+<footer><div class="row"><span id="hint">拖动旋转　 /　滚轮缩放　 /　右键平移</span><span class="sep wide"></span><div class="row"><span>−</span><input id="zoom" aria-label="缩放" type="range" min="55" max="340" value="100"><span>+</span><span class="counter" id="ratio">100%</span></div></div><div class="row"><button id="shot">保存画面</button><span class="sep"></span><button id="dl">导出 GLB　↓</button></div></footer>
+<div id="msg" role="status"></div>
+<dialog id="sheet"><div id="sheetTop"><h2>战斗镜头下的轮廓</h2><button class="square" id="close">关闭 ×</button></div>
+<p>同一阵营色、同一视角。每栏从左到右分别是侧上方、斜前方和近俯视。按水平侧视长度标定，不含尾焰。窄屏显示前两种视角。</p>
+<div class="samples"><span>舰长</span><span>原版 · 0.9.14-4</span><span>溯光 · 简化版</span></div><div id="examples"></div>
+<p>31 px 为抽样画面中旗舰长度的中位数，58 px 为拉近后的示例。近景模型与战斗剪影分开绘制。该预览不改动推演台。</p>
+<span class="small">SEED 6　 /　 T 2500　 /　 BT 16　 /　 1440 × 900</span>
+<p>原作 JrYu-git《星图 · 推演台》 · <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener">CC BY-NC-SA 4.0</a>　·　Three.js (MIT)</p></dialog></div>
+<script src="vendor/three.r160.min.js"></script>
+<script src="hull.js"></script>
+<script src="tactical.js"></script>
+<script src="reference.js"></script>
+<script src="viewer.js"></script>
+</body></html>

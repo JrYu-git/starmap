@@ -13,12 +13,16 @@
 | `index.html` | 第一版：420 颗星的点云，规则在连续空间里扩散 |
 | `baseline.html` | 加行星层之前冻结的快照，用来对比历史有没有被改动 |
 
+**战斗回放**　打开 [溯光随舰示例](network.html?seed=6&t=2500&bt=8&ship=10&camera=follow&shot=s07&bplay=1)，或在战斗全景中双击旗舰。拖动环绕，滚轮缩放，双击复位，右上角可换舰和返回全景。支持 WebGL 的浏览器可显示完整模型，其他环境自动简化。
+
+**继续开发**　先读 [DS 接手说明](HANDOFF.md)，查看改动、复测和回退方法。打开 [溯光展示厅](lab/cruiser/index.html) 可离线查看样舰。正式游戏仍从 `network.html` 进入。
+
 体检记录见 `AUDIT.md`，版本历史见 `CHANGELOG.md`。
 
 ## 版本规则
 
 `v0.MINOR.PATCH` —— MINOR 是"多了一层能力"，PATCH 是修 bug 和调手感。
-当前 **v0.7.0**。每一步都用历史校验码做边界：同 seed 跑出来的历史指纹一变，就是一个新版本。
+当前版本以 `network.html` 标题为准。每一步都用历史校验码做边界：同 seed 跑出来的历史指纹一变，就是一个新版本。
 
 ## URL 参数
 

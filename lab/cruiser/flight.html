@@ -1,0 +1,25 @@
+<style>
+#s07-flight{display:none;position:fixed;z-index:7;top:20px;right:22px;color:#cce4fe;user-select:none;text-align:right}
+body.battle:not(.closing):not(.sysview) #s07-flight:not([hidden]){display:block}
+#s07-flight>div,#s07-step{display:flex;gap:4px;align-items:center}
+#s07-flight[data-focus="no"] #s07-step{display:none}
+#s07-flight button,#s07-name{font:12px ui-monospace,monospace;letter-spacing:.08em;padding:9px 13px;color:#aac5e1}
+#s07-flight button{background:#081322d9;border:1px solid #55739166;border-radius:5px;cursor:pointer}
+#s07-flight button[aria-pressed=true],#s07-flight button:hover{background:#0e3344e6;color:#baf4ff;border-color:#64d2e78a}
+#s07-step{margin-right:13px}
+#s07-name{text-shadow:0 1px 3px #000}
+#s07-info{display:block;margin-top:10px;color:#91abc5;font-size:11px;letter-spacing:.05em}
+body.battle:not(.sysview) #sky{touch-action:none}
+@media(max-width:780px){#s07-flight{top:84px;right:12px}#s07-flight button,#s07-name{padding:7px 8px}#s07-step{margin-right:3px}#bt{padding:14px 12px}#bt-res,#bt-spdval{display:none}#bt-foot{padding:6px;gap:6px}#bt-spd{max-width:65px}#bt-scrub{min-width:50px}#bt-foot button{white-space:nowrap}}
+</style>
+<div id="s07-flight">
+ <div>
+  <span id="s07-step">
+   <button id="s07-prev" aria-label="上一艘旗舰">‹</button>
+   <span id="s07-name"></span>
+   <button id="s07-next" aria-label="下一艘旗舰">›</button>
+  </span>
+  <button id="s07-wide">全景</button><button id="s07-follow">随舰</button>
+ </div>
+ <span id="s07-info"></span>
+</div>
