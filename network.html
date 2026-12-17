@@ -3758,6 +3758,10 @@ function drawStars(now){
   for(const o of _order){
     const st=uni.stars[o.i];
     const sv=starAt(o.i);
+    /* 透明度必须在这里就算好：死亡分支也要用它，之前写在分支后面会 TDZ */
+    const dimmed=selCiv>=0&&own[o.i]!==255&&own[o.i]!==selCiv;
+    const fade=clamp(1.25-(o.z-cam.dist)/300,0.25,1);
+    const a=(dimmed?0.2:1)*fade;
     if(sv.dead){
       const age=sv.deadAt!=null&&sv.deadAt>=0?T-sv.deadAt:999;
       ctx.globalAlpha=a*0.85;
@@ -3777,9 +3781,6 @@ function drawStars(now){
       }
       continue;
     }
-    const dimmed=selCiv>=0&&own[o.i]!==255&&own[o.i]!==selCiv;
-    const fade=clamp(1.25-(o.z-cam.dist)/300,0.25,1);
-    const a=(dimmed?0.2:1)*fade;
     if(miracleAt(o.i)){
       ctx.globalAlpha=a*0.55;
       ctx.strokeStyle="#ffd76b"; ctx.lineWidth=0.9;
