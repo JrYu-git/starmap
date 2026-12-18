@@ -3014,7 +3014,8 @@ const MI_NAME={nova:"超新星",rock:"小行星",plague:"大瘟疫",techfail:"�
 
 let baseSim=null, baseKey="", cmpOn=false;
 function statsAt(simObj,t){
-  const k=HI(t);
+  /* 索引必须按传入世界自己的快照长度算：没有你的那条历史可能更早结束 */
+  const k=Math.max(0,Math.min(Math.floor(t/STRIDE),simObj.histOwner.length-1));
   const own=simObj.histOwner[k];
   let claimed=0; for(let i=0;i<own.length;i++) if(own[i]!==255) claimed++;
   const meta=simObj.histMeta[k];
@@ -3029,6 +3030,34 @@ function toggleCmp(){
     baseKey=SEED+":"+NCIV;
   }
   renderMiraclePanel();
+}
+function renderCmp(){
+  const tb=$("cmptable");
+  if(!tb) return;
+  if(!cmpOn||!baseSim){ tb.className=""; tb.innerHTML=""; return; }
+  const aHere=T<=sim.ticks, bHere=T<=baseSim.ticks;
+  const a=aHere?statsAt(sim,T):null, b=bHere?statsAt(baseSim,T):null;
+  const v=x=>x==null?"—":x;
+  let note="";
+  if(a&&b){
+    const d=[];
+    if(a.alive!==b.alive) d.push(`文明 ${a.alive>b.alive?"多":"少"} ${Math.abs(a.alive-b.alive)} 个`);
+    if(a.claimed!==b.claimed) d.push(`殖民地 ${a.claimed>b.claimed?"多":"少"} ${Math.abs(a.claimed-b.claimed)} 处`);
+    if(a.wars!==b.wars) d.push(`战火 ${a.wars>b.wars?"多":"少"} ${Math.abs(a.wars-b.wars)} 处`);
+    note=d.length?"因为你："+d.join("、")+"。":"两条历史在这里还是一模一样。";
+  }else{
+    const ends=[];
+    if(!aHere) ends.push(`你这条历史止于星历 ${yearOf(sim.ticks)}`);
+    if(!bHere) ends.push(`没有你的那条历史止于星历 ${yearOf(baseSim.ticks)}`);
+    note=ends.join("；")+"。";
+  }
+  tb.className="on";
+  tb.innerHTML=
+    `<div class="row"><span class="lbl"></span><span class="a">有你</span><span class="b">没有</span></div>`+
+    `<div class="row"><span class="lbl">文明</span><span class="a">${v(a&&a.alive)}</span><span class="b">${v(b&&b.alive)}</span></div>`+
+    `<div class="row"><span class="lbl">殖民地</span><span class="a">${v(a&&a.claimed)}</span><span class="b">${v(b&&b.claimed)}</span></div>`+
+    `<div class="row"><span class="lbl">战火</span><span class="a">${v(a&&a.wars)}</span><span class="b">${v(b&&b.wars)}</span></div>`+
+    `<div class="diff">${note}</div>`;
 }
 
 /* ── 界面劫持：他们跨过那道线之后 ── */
@@ -3311,21 +3340,7 @@ function renderMiraclePanel(){
     `<i style="left:${(iv.t/N_TICKS*100).toFixed(2)}%"></i>`).join("");
 
   $("micmp").classList.toggle("on",cmpOn);
-  const tb=$("cmptable");
-  if(cmpOn&&baseSim){
-    const a=statsAt(sim,T), b=statsAt(baseSim,T);
-    const d=[];
-    if(a.alive!==b.alive) d.push(`文明 ${a.alive>b.alive?"多":"少"} ${Math.abs(a.alive-b.alive)} 个`);
-    if(a.claimed!==b.claimed) d.push(`殖民地 ${a.claimed>b.claimed?"多":"少"} ${Math.abs(a.claimed-b.claimed)} 处`);
-    if(a.wars!==b.wars) d.push(`战火 ${a.wars>b.wars?"多":"少"} ${Math.abs(a.wars-b.wars)} 处`);
-    tb.className="on";
-    tb.innerHTML=
-      `<div class="row"><span class="lbl"></span><span class="a">有你</span><span class="b">没有</span></div>`+
-      `<div class="row"><span class="lbl">文明</span><span class="a">${a.alive}</span><span class="b">${b.alive}</span></div>`+
-      `<div class="row"><span class="lbl">殖民地</span><span class="a">${a.claimed}</span><span class="b">${b.claimed}</span></div>`+
-      `<div class="row"><span class="lbl">战火</span><span class="a">${a.wars}</span><span class="b">${b.wars}</span></div>`+
-      `<div class="diff">${d.length?"因为你："+d.join("、")+"。":"两条历史在这里还是一模一样。"}</div>`;
-  }else{ tb.className=""; tb.innerHTML=""; }
+  renderCmp();
 }
 
 function rerun(keepT){
@@ -4260,6 +4275,7 @@ function syncUI(){
   const uni=(sim.unified&&T>=N_TICKS)?`<span style="color:#ffd76b">◈ 寰宇一统 · </span>`:"";
   $("era").innerHTML=uni+`<b>${alive}</b> 个文明 · <b>${claimed}</b> 个殖民地 · <b>${wars}</b> 处战火`;
   drawPowerChart();
+  if(cmpOn&&baseSim) renderCmp();
 
   // 势力：按实力排序，一眼看出谁在上面
   const rows=[];
