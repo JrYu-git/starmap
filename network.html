@@ -3532,7 +3532,7 @@ function setTick(t,force){
     }
   }
   lastOwnerShown=own.slice();
-  syncUI();
+  syncUI(force===true||(!playing&&!uiScrubbing));
 }
 
 /* ---------- 绘制 ---------- */
@@ -4136,6 +4136,7 @@ function pick(mx,my){
 function selectStar(i){
   focusStar=i;
   renderInspector();
+  syncUI(true);
   if(i>=0){
     const s=uni.stars[i];
     animFocus(s.x,s.y,s.z);
@@ -4288,8 +4289,8 @@ function nameAt(i,tt){
   const st=uni.stars[i], s=starAt(i,tt);
   return st.zh||s.given||st.des;
 }
-let uiHeavyAt=0, uiListAt=0;
-function syncUI(){
+let uiHeavyAt=0, uiListAt=0, uiScrubbing=false;
+function syncUI(force){
   const yr=yearOf(T);
   $("year").textContent=yr;
   const own=sim.histOwner[HI(T)];
@@ -4340,11 +4341,11 @@ function syncUI(){
   /* 列表和编年史是重活：播放时最多每 220ms 重建一次，
      而且鼠标正停在上面时跳过——否则元素被反复销毁重建，会闪、会点不中 */
   const nowMs=performance.now();
-  const heavy=nowMs-uiHeavyAt>220;
+  const heavy=force||nowMs-uiHeavyAt>220;
   const overList=$("civs").matches(":hover");
   const overLog=$("chron").matches(":hover");
   /* 鼠标停在列表上时降频刷新（不是不刷新）——否则数字会冻结在几千年以前 */
-  const canList=!overList||(nowMs-(uiListAt||0)>1000);
+  const canList=force||!overList||(nowMs-(uiListAt||0)>1000);
   if(heavy&&canList){
     $("civs").innerHTML=cl.join("");
     $("civcount").textContent=`${alive} / ${meta.length}`;
@@ -4362,7 +4363,7 @@ function syncUI(){
 
   // 时间
   $("scrub").value=T;
-  if(focusStar>=0&&heavy&&!$("insp").matches(":hover")) renderInspector();
+  if(focusStar>=0&&heavy&&(force||!$("insp").matches(":hover"))) renderInspector();
 }
 
 
@@ -4470,8 +4471,9 @@ $("civs").addEventListener("click",e=>{
   const el=e.target.closest(".civ"); if(!el) return;
   const id=parseInt(el.dataset.civ,10);
   selCiv=selCiv===id?-1:id;
-  chronicleAt=-1; syncUI();
+  chronicleAt=-1; syncUI(true);
 });
+for(const id of ["civs","chron","insp"]) $(id).addEventListener("mouseleave",()=>syncUI(true));
 
 function renderInspector(){
   const box=$("insp");
@@ -4609,6 +4611,7 @@ $("mi-revolt").onclick=()=>miracleOf("revolt");
 function togglePlay(){
   if(T>=N_TICKS){ T=0; }
   playing=!playing; updatePlayBtn();
+  if(!playing) syncUI(true);
 }
 function updatePlayBtn(){ $("btn-play").textContent=playing?"❚❚":"▶"; }
 $("btn-play").onclick=togglePlay;
@@ -4617,6 +4620,12 @@ $("btn-prev").onclick=()=>setTick(T-1);
 $("btn-start").onclick=()=>{playing=false;updatePlayBtn();setTick(0);};
 $("btn-end").onclick=()=>{playing=false;updatePlayBtn();setTick(N_TICKS);};
 $("scrub").oninput=e=>{playing=false;updatePlayBtn();setTick(parseInt(e.target.value,10));};
+$("scrub").addEventListener("pointerdown",()=>{uiScrubbing=true;});
+$("scrub").addEventListener("change",()=>{uiScrubbing=false;syncUI(true);});
+for(const ev of ["pointerup","pointercancel"]) window.addEventListener(ev,()=>{
+  if(!uiScrubbing) return;
+  uiScrubbing=false; syncUI(true);
+});
 const SPD_MIN=0.01, SPD_MAX=10, SPD_LOG=Math.log(SPD_MAX/SPD_MIN);
 const spdFromV=v=>SPD_MIN*Math.exp(SPD_LOG*v/1000);
 function setSpeed(v){
