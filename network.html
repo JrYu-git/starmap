@@ -1539,7 +1539,7 @@ function simulate(seed,nCivs,interventions){
     if(JIM_NEWS[k]){ jimNews.push({k,t,star:d.star,civ:d.civ,civ2:d.civ2}); if(jimNews.length>240) jimNews.shift(); }
   };
   const stamp=()=>{
-    histMeta.push(civs.map(c=>({line:c.line,color:c.color,nm:c.short,alive:c.alive,tech:c.tech,n:c.n,pop:c.pop,wars:c.wars,cap:c.capital,op:c.open,dr:c.drive,gov:c.gov})));
+    histMeta.push(civs.map(c=>({line:c.line,color:c.color,nm:c.short,alive:c.alive,tech:c.tech,n:c.n,pop:c.pop,wars:c.wars,cap:c.capital,range:c.range||0,op:c.open,dr:c.drive,gov:c.gov})));
     let w=0; for(let i=0;i<MAXCIV;i++)for(let j=i+1;j<MAXCIV;j++) if(atWar[i][j]) w++;
     histWars.push(w);
   };
@@ -3352,6 +3352,33 @@ function hopsAt(civId,t){
   return hops;
 }
 
+/* 档案里的实际补给：使用当年的归属、补给半径与中继等级，不是终局快照 */
+function supplyAt(civId,t){
+  const own=sim.histOwner[HI(t)]||[];
+  const meta=sim.histMeta[HI(t)]&&sim.histMeta[HI(t)][civId];
+  const c=sim.civs[civId];
+  const cap=meta?meta.cap:(c?c.capital:-1);
+  const range=meta?(meta.range>0?meta.range:Math.max(2,3+meta.tech*0.75+Math.sqrt(meta.n)*0.55)):Math.max(2,c&&c.range||6);
+  const hops=new Int16Array(uni.N).fill(-1);
+  const relays=new Uint8Array(uni.N);
+  if(!c||!meta||!meta.alive||cap<0||own[cap]!==civId) return {hops,relays,range,cap};
+  const q=[cap]; hops[cap]=0;
+  for(let k=0;k<q.length;k++){
+    const u=q[k];
+    const lv=depotAt(u,t);
+    const span=lv?(range*1.2+(lv-1)*0.8):range*1.2;
+    const base=lv?0:hops[u];
+    const used=relays[u]+((lv>0&&u!==cap)?1:0);
+    for(const e of uni.adj[u]){
+      if(own[e.v]!==civId||hops[e.v]>=0||base+1>span) continue;
+      hops[e.v]=base+1;
+      relays[e.v]=used;
+      q.push(e.v);
+    }
+  }
+  return {hops,relays,range,cap};
+}
+
 function lastEventAt(i,t){
   const list=sim.evByStar&&sim.evByStar[i];
   if(!list||!list.length) return null;
@@ -4210,8 +4237,8 @@ function civNow(id){
   if(id==null||id===255) return null;
   const m=_snapMeta&&_snapMeta[id];
   const cur=sim.civs[id];
-  if(m&&m.nm) return {short:m.nm,name:m.nm,color:m.color,alive:m.alive};
-  return cur?{short:cur.short,name:cur.name,color:cur.color,alive:cur.alive}:null;
+  if(m&&m.nm) return {id,short:m.nm,name:m.nm,color:m.color,alive:m.alive};
+  return cur?{id,short:cur.short,name:cur.name,color:cur.color,alive:cur.alive}:null;
 }
 function civCol(id){
   const c=civNow(id);
@@ -4458,7 +4485,10 @@ function renderInspector(){
   kv.push(["航路",`${s.deg} 条`]);
   if(c){
     const h=hopsAt(c.id,T)[focusStar];
-    kv.push(["航线",h>=0?`${h} 站`:"已失联"]);
+    kv.push(["拓扑",h>=0?`${h} 站`:"未连通"]);
+    const sa=supplyAt(c.id,T), sh=sa.hops[focusStar], sr=sa.relays[focusStar];
+    kv.push(["补给",sh>=0?`在供 · ${sr?`经 ${sr} 处中继`:"无中继"} · 半径 ${sa.range.toFixed(1)} 站`
+      :`断供 · ${h>=0?"超距":"未连通"} · 半径 ${sa.range.toFixed(1)} 站`]);
   }
   $("i-kv").innerHTML=kv.map(([k,v])=>`<span class="k">${k}</span><span class="v">${v}</span>`).join("");
   const pls=s.planets||[];
