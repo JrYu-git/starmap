@@ -4165,12 +4165,14 @@ window.addEventListener("keydown",e=>{
   if(e.target.tagName==="INPUT") return;
   if(e.code==="Space"){
     e.preventDefault();
-    if(battle){ if(!battle.skip&&(battle.el||0)<T_ALL) battle.skip=true;
-      else { battle.playing=!battle.playing; $("bt-play").textContent=battle.playing?"❚❚":"▶"; } }
+    if(battle){
+      if(!battle.skip&&(battle.el||0)<T_ALL) battle.skip=true;
+      else btTogglePlay();
+    }
     else togglePlay();
   }
-  if(e.code==="ArrowRight"){e.preventDefault();setTick(T+1);}
-  if(e.code==="ArrowLeft"){e.preventDefault();setTick(T-1);}
+  if(e.code==="ArrowRight"){e.preventDefault(); if(battle) btStep(1); else setTick(T+1);}
+  if(e.code==="ArrowLeft"){e.preventDefault(); if(battle) btStep(-1); else setTick(T-1);}
   if(e.code==="Escape"){ if(battle) requestClose(); else selectStar(-1); }
 });
 
@@ -4743,7 +4745,21 @@ function btSetSpeed(v){
 }
 $("bt-spd").addEventListener("input",e=>btSetSpeed(parseFloat(e.target.value)));
 $("bt-close").onclick=requestClose;
-$("bt-play").onclick=()=>{ if(!battle) return; battle.playing=!battle.playing; $("bt-play").textContent=battle.playing?"❚❚":"▶"; };
+/* 回放的播放/步进只动战斗时间，不动外层年份；空格与按钮共用同一个开关 */
+function btStep(d){
+  if(!battle) return;
+  battle.playing=false;
+  battle.frame=clamp(battle.frame+d,0,battle.res.trace.length-1);
+  $("bt-play").textContent="▶";
+  const sl=$("bt-scrub"); if(sl) sl.value=battle.frame;
+}
+function btTogglePlay(){
+  if(!battle) return;
+  if(!battle.playing&&battle.frame>=battle.res.trace.length-1) battle.frame=0;
+  battle.playing=!battle.playing;
+  $("bt-play").textContent=battle.playing?"❚❚":"▶";
+}
+$("bt-play").onclick=btTogglePlay;
 $("bt-scrub").oninput=e=>{ if(!battle) return; battle.playing=false; $("bt-play").textContent="▶";
   battle.frame=parseFloat(e.target.value); };
 
@@ -5031,7 +5047,9 @@ function drawSystemScene(fr,cur,prev,r,now){
     }
   }
 
-  const pls=starAt(battle.node).planets||[];
+  /* #4 把这里改成按年份取行星后漏了 st，回放会抛 st is not defined；补回按当时的星体状态 */
+  const st=Object.assign({},uni.stars[battle.node],starAt(battle.node));
+  const pls=st.planets||[];
 
   // 恒星
   const c0=bproj(0,0,0,sx,sy);
@@ -6032,9 +6050,6 @@ if(Q.get("act")){
 if(Q.get("shot")==="s07"){
   $("bt-spd").value=415;btSetSpeed(415);
 }
-$("bt-play").addEventListener("click",()=>{
-  if(battle&&battle.playing&&battle.frame>=battle.res.trace.length-1)battle.frame=0;
-});
 if(Q.get("bplay")){
   setTimeout(()=>{ if(battle){ battle.playing=true; battle.t0=performance.now()-T_ALL; $("bt-play").textContent="❚❚"; } }, 400);
 }
