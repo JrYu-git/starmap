@@ -4482,11 +4482,17 @@ function renderInspector(){
   const own=sim.histOwner[HI(T)];
   _snapMeta=sim.histMeta[HI(T)]||null;
   const c=civNow(own[focusStar]);
-  // 归属起始
-  /* 历史是抽稀存的，索引必须夹在快照范围内——否则 T 一大就炸 */
-  let sinceIdx=Math.min(T,sim.histOwner.length-1);
-  while(sinceIdx>0&&sim.histOwner[sinceIdx-1][focusStar]===own[focusStar]) sinceIdx--;
-  const sinceTick=Math.min(T,sinceIdx*STRIDE);
+  // 归属起始：按快照索引回溯（不是年份），并按文明 line 分辨槽位复用
+  const ownMeta=_snapMeta&&_snapMeta[own[focusStar]];
+  const ownLine=ownMeta?ownMeta.line:null;
+  let sinceIdx=HI(T);
+  while(sinceIdx>0){
+    if(sim.histOwner[sinceIdx-1][focusStar]!==own[focusStar]) break;
+    const pm=(sim.histMeta[sinceIdx-1]||[])[own[focusStar]];
+    if(ownLine!=null&&pm&&pm.line!==ownLine) break;
+    sinceIdx--;
+  }
+  const sinceTick=sinceIdx*STRIDE;
   $("i-nm").textContent=s.zh||s.given||s.des;
   $("i-des").textContent=s.zh?s.des:(s.given?"殖民后命名 · "+s.des:"未编目");
   const kv=[
@@ -4497,7 +4503,7 @@ function renderInspector(){
     ["宜居",`${Math.round(s.hab*100)}%`],
     ["归属",c?`<span style="color:${c.color}">${c.name}</span>`:"无主"],
   ];
-  if(c) kv.push(["据有",T-sinceTick>0?`星历 ${yearOf(sinceTick)}`:"今年"]);
+  if(c) kv.push(["据有",T-sinceTick>0?(sinceIdx===0?`星历 ${yearOf(sinceTick)}`:`不晚于星历 ${yearOf(sinceTick)}（按 ${STRIDE} 年快照）`):"今年"]);
   kv.push(["航路",`${s.deg} 条`]);
   if(c){
     const h=hopsAt(c.id,T)[focusStar];
