@@ -12,8 +12,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>星图 · 推演台 v0.9.14-6</title>
-<!-- v0.9.14-6 · 2026-12-17 · 基线 archive/network-v0.9.14-5-2026-12-16.html -->
+<title>星图 · 推演台 v0.9.14-7</title>
+<!-- v0.9.14-7 · 2026-12-21 · 基线 archive/network-v0.9.14-6-2026-12-17.html -->
 <style>
   :root{
     --ink:#e6ecf6;
@@ -1146,7 +1146,8 @@ const yearOf=t=>Y0+t*YPT;
 
 /* ── 星系内战斗：纯函数，同一个 seed 一定得到同一场战斗 ──
    自由机动：每艘船自己找目标、自己冲、自己撤。wantTrace 只影响是否记录轨迹，
-   不影响任何一次随机数消耗，所以宏观和回放算出来的结果完全一致。 */
+   不影响任何一次随机数消耗，所以宏观和回放算出的 win/simWin 各自一致。
+   注意：win 是战前判定，驱动历史；simWin 是本次演出的幸存判定，两者可能相反。 */
 /* 先判定，再演出：胜负和战损在这里就定死了 */
 function verdictOf(aPow,dPow){
   /* 投到"舰数"空间再比：舰队是集中起来的力量，守军摊在整颗行星上 */
@@ -1539,7 +1540,7 @@ function simulate(seed,nCivs,interventions){
     if(JIM_NEWS[k]){ jimNews.push({k,t,star:d.star,civ:d.civ,civ2:d.civ2}); if(jimNews.length>240) jimNews.shift(); }
   };
   const stamp=()=>{
-    histMeta.push(civs.map(c=>({line:c.line,color:c.color,nm:c.short,alive:c.alive,tech:c.tech,n:c.n,pop:c.pop,wars:c.wars,cap:c.capital,op:c.open,dr:c.drive,gov:c.gov})));
+    histMeta.push(civs.map(c=>({line:c.line,color:c.color,nm:c.short,alive:c.alive,tech:c.tech,n:c.n,pop:c.pop,wars:c.wars,cap:c.capital,range:c.range||0,op:c.open,dr:c.drive,gov:c.gov})));
     let w=0; for(let i=0;i<MAXCIV;i++)for(let j=i+1;j<MAXCIV;j++) if(atWar[i][j]) w++;
     histWars.push(w);
   };
@@ -1747,7 +1748,7 @@ function simulate(seed,nCivs,interventions){
   snap(); stamp();
   const taken=i=>owner[i]!==255;
 
-  let endT=TICK_LIMIT, uniStreak=0, uniWinner=-1;
+  let endT=TICK_LIMIT, uniStreak=0, uniWinner=-1, endReason="limit";
   for(let t=1;t<=TICK_LIMIT;t++){
     /* ── 干预 ── */
     ivTick=-1;
@@ -2383,7 +2384,7 @@ function simulate(seed,nCivs,interventions){
             const loss=Math.round(pop[f.at]*80+6);
             const txt=pickL(TXL.battle(c.short,def.short,nameOf(f.at),siteOf(f.at),loss),t,f.at);
             ev("battle",t,{civ:c.id,civ2:def.id,star:f.at,txt,bs:bseed,ap:f.str,dp:garrison,
-              ac:c.color,bc:def.color,an:c.short,bn:def.short});
+              win:rb.win,simWin:rb.simWin,ac:c.color,bc:def.color,an:c.short,bn:def.short});
             if(depot[f.at]){
               depot[f.at]=Math.max(1,depot[f.at]-1);   // 设施被打坏一级
               ev("depot_lost",t,{civ:def.id,civ2:c.id,star:f.at,
@@ -2466,7 +2467,7 @@ function simulate(seed,nCivs,interventions){
           }else if(res&&rng()<0.55){
             ev("battle",t,{civ:c.id,civ2:def.id,star:f.at,
               txt:`在 ${siteOf(f.at)}，<b>${c.short}</b> 夺下 ${ROMAN[res.planet]} 号行星，<b>${def.short}</b> 还守着主星。`,
-              bs:bseed,ap:f.str,dp:garrison});
+              bs:bseed,ap:f.str,dp:garrison,win:rb.win,simWin:rb.simWin});
           }
           f.str=Math.max(0.35,f.str*0.72);
         }else{
@@ -2702,7 +2703,7 @@ function simulate(seed,nCivs,interventions){
       }
     }
 
-    if(ascended>=0){ endT=t; break; }
+    if(ascended>=0){ endT=t; endReason="ascend"; break; }
 
     /* ── 统一：只剩一个文明，且稳定六年 ── */
     {
@@ -2714,7 +2715,7 @@ function simulate(seed,nCivs,interventions){
           ev("unify",t,{civ:last.id,star:last.capital,
             txt:`<b>${last.short}</b> 成了最后一个文明。从 ${nameOf(last.capital)} 出发的命令，现在能送到每一个还有人的星系。`});
         }
-        if(uniStreak>=6){ endT=t; break; }
+        if(uniStreak>=6){ endT=t; endReason=last?"unify":"none"; break; }
       }else uniStreak=0;
     }
 
@@ -2738,12 +2739,15 @@ function simulate(seed,nCivs,interventions){
       ev("jim",jt,{star:jim.star,
         txt:`他在旧档案里翻到过这个。不是第一次了。每次都是同一个人在按按钮。`});
     }
-    if(ascended>=0){
+    if(endReason==="ascend"){
       ev("jim",jt,{star:jim.star,
         txt:`他抬头看见了那道线。<b>${civs[ascended].short}</b> 越过去了。他没有被带走。`});
-    }else if(endT<TICK_LIMIT||uniStreak>=6){
+    }else if(endReason==="unify"){
       ev("jim",jt,{star:jim.star,
         txt:`${lastCiv?`<b>${lastCiv.short}</b> `:""}宣布寰宇一统的那天，他在人群里，没有鼓掌。晚上他收拾了两个箱子。`});
+    }else if(endReason==="none"){
+      ev("jim",jt,{star:jim.star,
+        txt:`最后一个文明也没能留下。他关掉最后一盏灯，船开往没有名字的地方。`});
     }else{
       ev("jim",jt,{star:jim.star,
         txt:`船开往一个还没有名字的星系。他的记录到这里断了。`});
@@ -2751,7 +2755,7 @@ function simulate(seed,nCivs,interventions){
     jim.seen=jim.moves;
   }
 
-  return {starBase,starLog,depotBase,depotLog,uni:g,civs:final,depots:depot,histOwner,histMeta,histPop,histWars,histFleets,histHold,events,seed,N:nCivs,archIdx,wasOwnedFinal:Array.from(wasOwned),ticks:endT,unified:endT<TICK_LIMIT||uniStreak>=6,ascended,ascendT,eligibleYears};
+  return {starBase,starLog,depotBase,depotLog,uni:g,civs:final,depots:depot,histOwner,histMeta,histPop,histWars,histFleets,histHold,events,seed,N:nCivs,archIdx,wasOwnedFinal:Array.from(wasOwned),ticks:endT,endReason,unified:endReason==="unify",ascended,ascendT,eligibleYears};
 }
 
   /* 编年史文本库。原则：具体名词、数字、来源；不解释意义；长短不齐 */
@@ -3014,7 +3018,8 @@ const MI_NAME={nova:"超新星",rock:"小行星",plague:"大瘟疫",techfail:"�
 
 let baseSim=null, baseKey="", cmpOn=false;
 function statsAt(simObj,t){
-  const k=HI(t);
+  /* 索引必须按传入世界自己的快照长度算：没有你的那条历史可能更早结束 */
+  const k=Math.max(0,Math.min(Math.floor(t/STRIDE),simObj.histOwner.length-1));
   const own=simObj.histOwner[k];
   let claimed=0; for(let i=0;i<own.length;i++) if(own[i]!==255) claimed++;
   const meta=simObj.histMeta[k];
@@ -3029,6 +3034,34 @@ function toggleCmp(){
     baseKey=SEED+":"+NCIV;
   }
   renderMiraclePanel();
+}
+function renderCmp(){
+  const tb=$("cmptable");
+  if(!tb) return;
+  if(!cmpOn||!baseSim){ tb.className=""; tb.innerHTML=""; return; }
+  const aHere=T<=sim.ticks, bHere=T<=baseSim.ticks;
+  const a=aHere?statsAt(sim,T):null, b=bHere?statsAt(baseSim,T):null;
+  const v=x=>x==null?"—":x;
+  let note="";
+  if(a&&b){
+    const d=[];
+    if(a.alive!==b.alive) d.push(`文明 ${a.alive>b.alive?"多":"少"} ${Math.abs(a.alive-b.alive)} 个`);
+    if(a.claimed!==b.claimed) d.push(`殖民地 ${a.claimed>b.claimed?"多":"少"} ${Math.abs(a.claimed-b.claimed)} 处`);
+    if(a.wars!==b.wars) d.push(`战火 ${a.wars>b.wars?"多":"少"} ${Math.abs(a.wars-b.wars)} 处`);
+    note=d.length?"因为你："+d.join("、")+"。":"两条历史在这里还是一模一样。";
+  }else{
+    const ends=[];
+    if(!aHere) ends.push(`你这条历史止于星历 ${yearOf(sim.ticks)}`);
+    if(!bHere) ends.push(`没有你的那条历史止于星历 ${yearOf(baseSim.ticks)}`);
+    note=ends.join("；")+"。";
+  }
+  tb.className="on";
+  tb.innerHTML=
+    `<div class="row"><span class="lbl"></span><span class="a">有你</span><span class="b">没有</span></div>`+
+    `<div class="row"><span class="lbl">文明</span><span class="a">${v(a&&a.alive)}</span><span class="b">${v(b&&b.alive)}</span></div>`+
+    `<div class="row"><span class="lbl">殖民地</span><span class="a">${v(a&&a.claimed)}</span><span class="b">${v(b&&b.claimed)}</span></div>`+
+    `<div class="row"><span class="lbl">战火</span><span class="a">${v(a&&a.wars)}</span><span class="b">${v(b&&b.wars)}</span></div>`+
+    `<div class="diff">${note}</div>`;
 }
 
 /* ── 界面劫持：他们跨过那道线之后 ── */
@@ -3311,21 +3344,7 @@ function renderMiraclePanel(){
     `<i style="left:${(iv.t/N_TICKS*100).toFixed(2)}%"></i>`).join("");
 
   $("micmp").classList.toggle("on",cmpOn);
-  const tb=$("cmptable");
-  if(cmpOn&&baseSim){
-    const a=statsAt(sim,T), b=statsAt(baseSim,T);
-    const d=[];
-    if(a.alive!==b.alive) d.push(`文明 ${a.alive>b.alive?"多":"少"} ${Math.abs(a.alive-b.alive)} 个`);
-    if(a.claimed!==b.claimed) d.push(`殖民地 ${a.claimed>b.claimed?"多":"少"} ${Math.abs(a.claimed-b.claimed)} 处`);
-    if(a.wars!==b.wars) d.push(`战火 ${a.wars>b.wars?"多":"少"} ${Math.abs(a.wars-b.wars)} 处`);
-    tb.className="on";
-    tb.innerHTML=
-      `<div class="row"><span class="lbl"></span><span class="a">有你</span><span class="b">没有</span></div>`+
-      `<div class="row"><span class="lbl">文明</span><span class="a">${a.alive}</span><span class="b">${b.alive}</span></div>`+
-      `<div class="row"><span class="lbl">殖民地</span><span class="a">${a.claimed}</span><span class="b">${b.claimed}</span></div>`+
-      `<div class="row"><span class="lbl">战火</span><span class="a">${a.wars}</span><span class="b">${b.wars}</span></div>`+
-      `<div class="diff">${d.length?"因为你："+d.join("、")+"。":"两条历史在这里还是一模一样。"}</div>`;
-  }else{ tb.className=""; tb.innerHTML=""; }
+  renderCmp();
 }
 
 function rerun(keepT){
@@ -3350,6 +3369,33 @@ function hopsAt(civId,t){
     for(const e of uni.adj[u]) if(own[e.v]===civId&&hops[e.v]<0){hops[e.v]=hops[u]+1;q.push(e.v);}
   }
   return hops;
+}
+
+/* 档案里的实际补给：使用当年的归属、补给半径与中继等级，不是终局快照 */
+function supplyAt(civId,t){
+  const own=sim.histOwner[HI(t)]||[];
+  const meta=sim.histMeta[HI(t)]&&sim.histMeta[HI(t)][civId];
+  const c=sim.civs[civId];
+  const cap=meta?meta.cap:(c?c.capital:-1);
+  const range=meta?(meta.range>0?meta.range:Math.max(2,3+meta.tech*0.75+Math.sqrt(meta.n)*0.55)):Math.max(2,c&&c.range||6);
+  const hops=new Int16Array(uni.N).fill(-1);
+  const relays=new Uint8Array(uni.N);
+  if(!c||!meta||!meta.alive||cap<0||own[cap]!==civId) return {hops,relays,range,cap};
+  const q=[cap]; hops[cap]=0;
+  for(let k=0;k<q.length;k++){
+    const u=q[k];
+    const lv=depotAt(u,t);
+    const span=lv?(range*1.2+(lv-1)*0.8):range*1.2;
+    const base=lv?0:hops[u];
+    const used=relays[u]+((lv>0&&u!==cap)?1:0);
+    for(const e of uni.adj[u]){
+      if(own[e.v]!==civId||hops[e.v]>=0||base+1>span) continue;
+      hops[e.v]=base+1;
+      relays[e.v]=used;
+      q.push(e.v);
+    }
+  }
+  return {hops,relays,range,cap};
 }
 
 function lastEventAt(i,t){
@@ -3490,7 +3536,7 @@ function setTick(t,force){
     }
   }
   lastOwnerShown=own.slice();
-  syncUI();
+  syncUI(force===true||(!playing&&!uiScrubbing));
 }
 
 /* ---------- 绘制 ---------- */
@@ -4094,6 +4140,7 @@ function pick(mx,my){
 function selectStar(i){
   focusStar=i;
   renderInspector();
+  syncUI(true);
   if(i>=0){
     const s=uni.stars[i];
     animFocus(s.x,s.y,s.z);
@@ -4122,12 +4169,14 @@ window.addEventListener("keydown",e=>{
   if(e.target.tagName==="INPUT") return;
   if(e.code==="Space"){
     e.preventDefault();
-    if(battle){ if(!battle.skip&&(battle.el||0)<T_ALL) battle.skip=true;
-      else { battle.playing=!battle.playing; $("bt-play").textContent=battle.playing?"❚❚":"▶"; } }
+    if(battle){
+      if(!battle.skip&&(battle.el||0)<T_ALL) battle.skip=true;
+      else btTogglePlay();
+    }
     else togglePlay();
   }
-  if(e.code==="ArrowRight"){e.preventDefault();setTick(T+1);}
-  if(e.code==="ArrowLeft"){e.preventDefault();setTick(T-1);}
+  if(e.code==="ArrowRight"){e.preventDefault(); if(battle) btStep(1); else setTick(T+1);}
+  if(e.code==="ArrowLeft"){e.preventDefault(); if(battle) btStep(-1); else setTick(T-1);}
   if(e.code==="Escape"){ if(battle) requestClose(); else selectStar(-1); }
 });
 
@@ -4210,8 +4259,8 @@ function civNow(id){
   if(id==null||id===255) return null;
   const m=_snapMeta&&_snapMeta[id];
   const cur=sim.civs[id];
-  if(m&&m.nm) return {short:m.nm,name:m.nm,color:m.color,alive:m.alive};
-  return cur?{short:cur.short,name:cur.name,color:cur.color,alive:cur.alive}:null;
+  if(m&&m.nm) return {id,short:m.nm,name:m.nm,color:m.color,alive:m.alive};
+  return cur?{id,short:cur.short,name:cur.name,color:cur.color,alive:cur.alive}:null;
 }
 function civCol(id){
   const c=civNow(id);
@@ -4246,8 +4295,8 @@ function nameAt(i,tt){
   const st=uni.stars[i], s=starAt(i,tt);
   return st.zh||s.given||st.des;
 }
-let uiHeavyAt=0, uiListAt=0;
-function syncUI(){
+let uiHeavyAt=0, uiListAt=0, uiScrubbing=false;
+function syncUI(force){
   const yr=yearOf(T);
   $("year").textContent=yr;
   const own=sim.histOwner[HI(T)];
@@ -4257,9 +4306,11 @@ function syncUI(){
   let alive=0; for(const m of meta) if(m.alive) alive++;
   const wars=sim.histWars[HI(T)]||0;
   if(sim.ascended>=0&&T>=(sim.ascendT||0)&&!takeoverDone) setTimeout(startTakeover,420);
-  const uni=(sim.unified&&T>=N_TICKS)?`<span style="color:#ffd76b">◈ 寰宇一统 · </span>`:"";
-  $("era").innerHTML=uni+`<b>${alive}</b> 个文明 · <b>${claimed}</b> 个殖民地 · <b>${wars}</b> 处战火`;
+  const endLabel={unify:"◈ 寰宇一统",ascend:"◇ 升维",limit:"◇ 推演到期",none:"◇ 无幸存者"}[sim.endReason];
+  const endTag=(T>=N_TICKS&&endLabel)?`<span style="color:#ffd76b">${endLabel} · </span>`:"";
+  $("era").innerHTML=endTag+`<b>${alive}</b> 个文明 · <b>${claimed}</b> 个殖民地 · <b>${wars}</b> 处战火`;
   drawPowerChart();
+  if(cmpOn&&baseSim) renderCmp();
 
   // 势力：按实力排序，一眼看出谁在上面
   const rows=[];
@@ -4297,11 +4348,11 @@ function syncUI(){
   /* 列表和编年史是重活：播放时最多每 220ms 重建一次，
      而且鼠标正停在上面时跳过——否则元素被反复销毁重建，会闪、会点不中 */
   const nowMs=performance.now();
-  const heavy=nowMs-uiHeavyAt>220;
+  const heavy=force||nowMs-uiHeavyAt>220;
   const overList=$("civs").matches(":hover");
   const overLog=$("chron").matches(":hover");
   /* 鼠标停在列表上时降频刷新（不是不刷新）——否则数字会冻结在几千年以前 */
-  const canList=!overList||(nowMs-(uiListAt||0)>1000);
+  const canList=force||!overList||(nowMs-(uiListAt||0)>1000);
   if(heavy&&canList){
     $("civs").innerHTML=cl.join("");
     $("civcount").textContent=`${alive} / ${meta.length}`;
@@ -4319,7 +4370,7 @@ function syncUI(){
 
   // 时间
   $("scrub").value=T;
-  if(focusStar>=0&&heavy&&!$("insp").matches(":hover")) renderInspector();
+  if(focusStar>=0&&heavy&&(force||!$("insp").matches(":hover"))) renderInspector();
 }
 
 
@@ -4427,8 +4478,9 @@ $("civs").addEventListener("click",e=>{
   const el=e.target.closest(".civ"); if(!el) return;
   const id=parseInt(el.dataset.civ,10);
   selCiv=selCiv===id?-1:id;
-  chronicleAt=-1; syncUI();
+  chronicleAt=-1; syncUI(true);
 });
+for(const id of ["civs","chron","insp"]) $(id).addEventListener("mouseleave",()=>syncUI(true));
 
 function renderInspector(){
   const box=$("insp");
@@ -4439,11 +4491,17 @@ function renderInspector(){
   const own=sim.histOwner[HI(T)];
   _snapMeta=sim.histMeta[HI(T)]||null;
   const c=civNow(own[focusStar]);
-  // 归属起始
-  /* 历史是抽稀存的，索引必须夹在快照范围内——否则 T 一大就炸 */
-  let sinceIdx=Math.min(T,sim.histOwner.length-1);
-  while(sinceIdx>0&&sim.histOwner[sinceIdx-1][focusStar]===own[focusStar]) sinceIdx--;
-  const sinceTick=Math.min(T,sinceIdx*STRIDE);
+  // 归属起始：按快照索引回溯（不是年份），并按文明 line 分辨槽位复用
+  const ownMeta=_snapMeta&&_snapMeta[own[focusStar]];
+  const ownLine=ownMeta?ownMeta.line:null;
+  let sinceIdx=HI(T);
+  while(sinceIdx>0){
+    if(sim.histOwner[sinceIdx-1][focusStar]!==own[focusStar]) break;
+    const pm=(sim.histMeta[sinceIdx-1]||[])[own[focusStar]];
+    if(ownLine!=null&&pm&&pm.line!==ownLine) break;
+    sinceIdx--;
+  }
+  const sinceTick=sinceIdx*STRIDE;
   $("i-nm").textContent=s.zh||s.given||s.des;
   $("i-des").textContent=s.zh?s.des:(s.given?"殖民后命名 · "+s.des:"未编目");
   const kv=[
@@ -4454,11 +4512,14 @@ function renderInspector(){
     ["宜居",`${Math.round(s.hab*100)}%`],
     ["归属",c?`<span style="color:${c.color}">${c.name}</span>`:"无主"],
   ];
-  if(c) kv.push(["据有",T-sinceTick>0?`星历 ${yearOf(sinceTick)}`:"今年"]);
+  if(c) kv.push(["据有",T-sinceTick>0?(sinceIdx===0?`星历 ${yearOf(sinceTick)}`:`不晚于星历 ${yearOf(sinceTick)}（按 ${STRIDE} 年快照）`):"今年"]);
   kv.push(["航路",`${s.deg} 条`]);
   if(c){
     const h=hopsAt(c.id,T)[focusStar];
-    kv.push(["航线",h>=0?`${h} 站`:"已失联"]);
+    kv.push(["拓扑",h>=0?`${h} 站`:"未连通"]);
+    const sa=supplyAt(c.id,T), sh=sa.hops[focusStar], sr=sa.relays[focusStar];
+    kv.push(["补给",sh>=0?`在供 · ${sr?`经 ${sr} 处中继`:"无中继"} · 半径 ${sa.range.toFixed(1)} 站`
+      :`断供 · ${h>=0?"超距":"未连通"} · 半径 ${sa.range.toFixed(1)} 站`]);
   }
   $("i-kv").innerHTML=kv.map(([k,v])=>`<span class="k">${k}</span><span class="v">${v}</span>`).join("");
   const pls=s.planets||[];
@@ -4557,6 +4618,7 @@ $("mi-revolt").onclick=()=>miracleOf("revolt");
 function togglePlay(){
   if(T>=N_TICKS){ T=0; }
   playing=!playing; updatePlayBtn();
+  if(!playing) syncUI(true);
 }
 function updatePlayBtn(){ $("btn-play").textContent=playing?"❚❚":"▶"; }
 $("btn-play").onclick=togglePlay;
@@ -4565,6 +4627,12 @@ $("btn-prev").onclick=()=>setTick(T-1);
 $("btn-start").onclick=()=>{playing=false;updatePlayBtn();setTick(0);};
 $("btn-end").onclick=()=>{playing=false;updatePlayBtn();setTick(N_TICKS);};
 $("scrub").oninput=e=>{playing=false;updatePlayBtn();setTick(parseInt(e.target.value,10));};
+$("scrub").addEventListener("pointerdown",()=>{uiScrubbing=true;});
+$("scrub").addEventListener("change",()=>{uiScrubbing=false;syncUI(true);});
+for(const ev of ["pointerup","pointercancel"]) window.addEventListener(ev,()=>{
+  if(!uiScrubbing) return;
+  uiScrubbing=false; syncUI(true);
+});
 const SPD_MIN=0.01, SPD_MAX=10, SPD_LOG=Math.log(SPD_MAX/SPD_MIN);
 const spdFromV=v=>SPD_MIN*Math.exp(SPD_LOG*v/1000);
 function setSpeed(v){
@@ -4613,7 +4681,10 @@ function openBattle(bs,ap,dp,node,civ,civ2,colA,colB,nmA,nmB){
   $("bt-t").textContent=nameOfStar(node);
   const A=nmA||(civ>=0&&sim.civs[civ]?sim.civs[civ].short:"攻方");
   const B=nmB||(civ2>=0&&sim.civs[civ2]?sim.civs[civ2].short:"守方");
-  $("bt-sub").textContent=`${A} × ${B} · 星历 `+(Y0+T*YPT)+` · ${res.rounds} 分钟`;
+  const w=res.win>0?A:res.win<0?B:"两败";
+  const sw=res.simWin>0?A:res.simWin<0?B:"未分";
+  $("bt-sub").textContent=`${A} × ${B} · 星历 `+(Y0+T*YPT)+` · ${res.rounds} 分钟`+
+    ` · 战报：${w}（战前判定） · 回放演出：${sw}（仅演示）`;
   const t0=res.trace[0];
   if(t0&&t0.u){
     let axA=0,ayA=0,nA=0,axD=0,ayD=0,nD=0;
@@ -4629,7 +4700,6 @@ function openBattle(bs,ap,dp,node,civ,civ2,colA,colB,nmA,nmB){
   battle.tx=0; battle.ty=0; battle.tz=0;
   $("bt-scrub").max=Math.max(1,res.trace.length-1);
   $("bt-scrub").value=0;
-  const w=res.win>0?A:res.win<0?B:"两败";
   {
     const V=res.verdict||{ratio:0.5,edge:0};
     const adv=Math.round(V.ratio*100);
@@ -4682,7 +4752,21 @@ function btSetSpeed(v){
 }
 $("bt-spd").addEventListener("input",e=>btSetSpeed(parseFloat(e.target.value)));
 $("bt-close").onclick=requestClose;
-$("bt-play").onclick=()=>{ if(!battle) return; battle.playing=!battle.playing; $("bt-play").textContent=battle.playing?"❚❚":"▶"; };
+/* 回放的播放/步进只动战斗时间，不动外层年份；空格与按钮共用同一个开关 */
+function btStep(d){
+  if(!battle) return;
+  battle.playing=false;
+  battle.frame=clamp(battle.frame+d,0,battle.res.trace.length-1);
+  $("bt-play").textContent="▶";
+  const sl=$("bt-scrub"); if(sl) sl.value=battle.frame;
+}
+function btTogglePlay(){
+  if(!battle) return;
+  if(!battle.playing&&battle.frame>=battle.res.trace.length-1) battle.frame=0;
+  battle.playing=!battle.playing;
+  $("bt-play").textContent=battle.playing?"❚❚":"▶";
+}
+$("bt-play").onclick=btTogglePlay;
 $("bt-scrub").oninput=e=>{ if(!battle) return; battle.playing=false; $("bt-play").textContent="▶";
   battle.frame=parseFloat(e.target.value); };
 
@@ -4970,7 +5054,9 @@ function drawSystemScene(fr,cur,prev,r,now){
     }
   }
 
-  const pls=starAt(battle.node).planets||[];
+  /* #4 把这里改成按年份取行星后漏了 st，回放会抛 st is not defined；补回按当时的星体状态 */
+  const st=Object.assign({},uni.stars[battle.node],starAt(battle.node));
+  const pls=st.planets||[];
 
   // 恒星
   const c0=bproj(0,0,0,sx,sy);
@@ -5919,7 +6005,7 @@ if(Q.get("probe")){
   winner:(()=>{const a=sim.civs.filter(c=>c.alive);if(!a.length)return null;const w=a.sort((x,y)=>y.n-x.n)[0];return [w.short,quadOf(w),+w.open.toFixed(2),+w.drive.toFixed(2)];})(),
   shifts:sim.events.filter(e=>e.k==="shift").length,
   axes:sim.civs.filter(c=>c.alive).map(c=>[c.short,quadOf(c),+c.open.toFixed(2),+c.drive.toFixed(2)]).slice(0,4),
-  jimBirth:(()=>{const a=sim.events.filter(e=>e.k==="jim");return a.length?{t:a[0].t,star:a[0].star}:null;})(),jim:sim.events.filter(e=>e.k==="jim").length,jimLast:(()=>{const a=sim.events.filter(e=>e.k==="jim");return a.length?a[a.length-1].txt.replace(/<[^>]+>/g,""):null;})(),anec:sim.events.filter(e=>e.k==="anecdote").length,cross:sim.events.filter(e=>e.k==="cross").length,crossT:(()=>{const a=sim.events.filter(e=>e.k==="cross").map(e=>e.t);return a.length?[Math.min(...a),Math.max(...a)]:[0,0];})(),col:sim.events.filter(e=>e.k==="col").length,raids:sim.events.filter(e=>e.k==="raid").length,depots:sim.events.filter(e=>e.k==="depot").length,depotLost:sim.events.filter(e=>e.k==="depot_lost").length,top:Math.max(...sim.civs.filter(c=>c.alive).map(c=>c.n),0),nodes:sim.civs.reduce((a,c)=>a+(c.alive?c.n:0),0),peace:sim.events.filter(e=>e.k==="peace").length,battles:sim.events.filter(e=>e.k==="battle").length,wars:sim.events.filter(e=>e.k==="war").length,seed:SEED,ticks:sim.ticks,unified:sim.unified,N:N_TICKS,
+  jimBirth:(()=>{const a=sim.events.filter(e=>e.k==="jim");return a.length?{t:a[0].t,star:a[0].star}:null;})(),jim:sim.events.filter(e=>e.k==="jim").length,jimLast:(()=>{const a=sim.events.filter(e=>e.k==="jim");return a.length?a[a.length-1].txt.replace(/<[^>]+>/g,""):null;})(),anec:sim.events.filter(e=>e.k==="anecdote").length,cross:sim.events.filter(e=>e.k==="cross").length,crossT:(()=>{const a=sim.events.filter(e=>e.k==="cross").map(e=>e.t);return a.length?[Math.min(...a),Math.max(...a)]:[0,0];})(),col:sim.events.filter(e=>e.k==="col").length,raids:sim.events.filter(e=>e.k==="raid").length,depots:sim.events.filter(e=>e.k==="depot").length,depotLost:sim.events.filter(e=>e.k==="depot_lost").length,top:Math.max(...sim.civs.filter(c=>c.alive).map(c=>c.n),0),nodes:sim.civs.reduce((a,c)=>a+(c.alive?c.n:0),0),peace:sim.events.filter(e=>e.k==="peace").length,battles:sim.events.filter(e=>e.k==="battle").length,wars:sim.events.filter(e=>e.k==="war").length,seed:SEED,ticks:sim.ticks,endReason:sim.endReason,unified:sim.unified,N:N_TICKS,
       alive:sim.civs.filter(c=>c.alive).length, unifyEv:sim.events.filter(e=>e.k==="unify").length,
       lastT:sim.events.length?sim.events[sim.events.length-1].t:0});
   },300);
@@ -5929,7 +6015,7 @@ if(Q.get("demo")){
 }
 if(Q.get("ascend")){
   setTimeout(()=>{
-    sim.ascended=0; sim.ascendT=Math.min(sim.ticks-1,Math.max(1,T));
+    sim.ascended=0; sim.ascendT=Math.min(sim.ticks-1,Math.max(1,T)); sim.endReason="ascend"; sim.unified=false;
     T=sim.ascendT; setTick(T,true);
     $("diag").textContent="ASCEND forced at "+T;
   },250);
@@ -5971,9 +6057,6 @@ if(Q.get("act")){
 if(Q.get("shot")==="s07"){
   $("bt-spd").value=415;btSetSpeed(415);
 }
-$("bt-play").addEventListener("click",()=>{
-  if(battle&&battle.playing&&battle.frame>=battle.res.trace.length-1)battle.frame=0;
-});
 if(Q.get("bplay")){
   setTimeout(()=>{ if(battle){ battle.playing=true; battle.t0=performance.now()-T_ALL; $("bt-play").textContent="❚❚"; } }, 400);
 }
